@@ -1,0 +1,5 @@
+# Database design
+
+One PostgreSQL application database with domain schemas. Keycloak uses a separate database. Flyway migrations are authoritative. Migration owner and runtime roles must be separate; runtime must not own tables or have BYPASSRLS. Tenant context must be established from verified membership inside each transaction, never directly from client input. Composite foreign keys enforce same-tenant relationships. RLS is defense in depth, not a replacement for user/department/drive authorization. No production access until grants, policies and integration tests are implemented.
+
+Initial migration creates identity, organization, membership, department, student and education tables. Remaining domains are reserved, not implemented. Academic qualifications are repeatable records rather than fixed columns. Preserve original grading scales. Future migrations add coding, assessments, recruitment, AI, audit and supporting domains. Use explicit indexes for query patterns and test restore procedures.
