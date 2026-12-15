@@ -28,3 +28,29 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
+  database-isolation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ratvion
+          POSTGRES_USER: ratvion
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ratvion"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGPASSWORD: test-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -h localhost -U ratvion -d ratvion -v ON_ERROR_STOP=1 -c "CREATE ROLE ratvion_app LOGIN NOSUPERUSER NOBYPASSRLS"
+          for migration in backend/src/main/resources/db/migration/V*.sql; do
+            psql -h localhost -U ratvion -d ratvion -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -h localhost -U ratvion -d ratvion -v ON_ERROR_STOP=1 -f backend/src/test/sql/tenant_isolation.sql

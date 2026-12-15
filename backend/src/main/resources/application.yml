@@ -5,6 +5,10 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ratvion}
     username: ${DATABASE_USER:ratvion}
     password: ${DATABASE_PASSWORD}
+  flyway:
+    user: ${FLYWAY_USER:${DATABASE_USER:ratvion}}
+    password: ${FLYWAY_PASSWORD:${DATABASE_PASSWORD}}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/ratvion}
   security:
     oauth2:
       resourceserver:

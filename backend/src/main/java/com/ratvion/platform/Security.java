@@ -25,7 +25,7 @@ class Security {
   converter.setJwtGrantedAuthoritiesConverter(jwt -> {
    Map<String,Object> access=jwt.getClaimAsMap("realm_access");
    if(access==null || !(access.get("roles") instanceof Collection<?> roles)) return List.of();
-   return roles.stream().filter(String.class::isInstance).map(r -> new SimpleGrantedAuthority("ROLE_"+r)).toList();
+   return roles.stream().filter(String.class::isInstance).<org.springframework.security.core.GrantedAuthority>map(r -> new SimpleGrantedAuthority("ROLE_"+r)).toList();
   });
   return http.csrf(c->c.disable()).cors(c->{}).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
    .authorizeHttpRequests(a->a.requestMatchers("/actuator/health").permitAll().anyRequest().authenticated())

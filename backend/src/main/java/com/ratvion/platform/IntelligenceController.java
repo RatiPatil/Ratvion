@@ -22,6 +22,7 @@ class IntelligenceController {
  @PostMapping("/mentor") Map<String,String> mentor(Authentication a,@Valid @RequestBody Prompt p){
   access.require(a,"STUDENT");
   if(Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from assessment.attempts a join academic.students s on s.id=a.student_id where s.subject=? and a.submitted_at is null and a.deadline>now())",Boolean.class,a.getName())))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"AI disabled during active assessments");
+  if(Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from coding.contest_registrations r join coding.contests c on c.id=r.contest_id where r.subject=? and c.published and now() between c.opens_at and c.closes_at)",Boolean.class,a.getName())))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"AI disabled during active contests");
   if(url.isBlank()||token.isBlank())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"AI provider not configured");
   if(db.update("insert into intelligence.requests(subject,bucket,used) values (?,date_trunc('minute',now()),1) on conflict(subject,bucket) do update set used=intelligence.requests.used+1 where intelligence.requests.used<5",a.getName())==0)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
   try{
