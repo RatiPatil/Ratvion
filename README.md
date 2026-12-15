@@ -29,3 +29,7 @@ Manual subscription plans and active-plan student limits, application status not
 
 ## Extended security and role dashboards
 RLS now also covers department and company assignments, assessments, support and audit. All nine migrations and expanded tenant/recruiter/notification SQL tests passed on embedded PostgreSQL. Four Python AI gateway tests passed (health, invalid mode, missing authentication and missing model). Dashboard counts and Super Admin audit view now use authorized real records. Frontend typecheck and build checks passed before the dashboard update; rerun CI for this commit. No live AI/compilation verdicts are simulated.
+
+
+## Local editor and startup
+Monaco assets are copied from the pinned npm package during frontend build; there is no editor CDN dependency, and a plain-text fallback is available. On a fresh Windows system with Docker Desktop, run `powershell -ExecutionPolicy Bypass -File infra/start-local.ps1` from the checkout (the execution-policy change is limited to that invocation). The script generates unique local secrets only if .env does not exist and never deletes data volumes. Existing .env installations must supply APP_DATABASE_PASSWORD and provision the runtime role before deployment. See docs/ROADMAP.md for the verified/pending ledger. Expanded SQL checks for assessments and support also passed on embedded PostgreSQL.

@@ -54,3 +54,27 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 RESET ROLE;
+INSERT INTO assessment.exams(id,college_id,author,title,opens_at,closes_at,duration_minutes,published) VALUES ('60000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','admin-one','Test',now()-interval '10 minutes',now()+interval '1 hour',30,true);
+INSERT INTO assessment.questions(id,exam_id,prompt,option_a,option_b,option_c,option_d,correct_option) VALUES ('70000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','Question','One','Two','Three','Four','A');
+SET ROLE ratvion_app;
+BEGIN;
+SELECT set_config('ratvion.subject','student-one',true),set_config('ratvion.roles','STUDENT',true);
+DO $$ BEGIN
+ IF (SELECT count(*) FROM assessment.questions)<>0 THEN RAISE EXCEPTION 'Question exposed before attempt'; END IF;
+END $$;
+INSERT INTO assessment.attempts(id,exam_id,college_id,student_id,deadline) VALUES ('80000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',now()+interval '30 minutes');
+DO $$ BEGIN
+ IF (SELECT count(*) FROM assessment.questions)<>1 THEN RAISE EXCEPTION 'Attempt question scope failed'; END IF;
+END $$;
+INSERT INTO assessment.answers VALUES ('80000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001','A');
+INSERT INTO support.tickets(id,subject,title,description) VALUES ('90000000-0000-0000-0000-000000000001','student-one','Help','Description');
+INSERT INTO support.messages(ticket_id,author,body) VALUES ('90000000-0000-0000-0000-000000000001','student-one','Message');
+COMMIT;
+BEGIN;
+SELECT set_config('ratvion.subject','unrelated',true),set_config('ratvion.roles','STUDENT',true);
+DO $$ BEGIN
+ IF (SELECT count(*) FROM support.tickets)<>0 OR (SELECT count(*) FROM support.messages)<>0 THEN RAISE EXCEPTION 'Support isolation failed'; END IF;
+ IF (SELECT count(*) FROM assessment.answers)<>0 THEN RAISE EXCEPTION 'Assessment answer isolation failed'; END IF;
+END $$;
+COMMIT;
+RESET ROLE;
