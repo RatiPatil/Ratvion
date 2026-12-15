@@ -15,7 +15,7 @@ class PlacementController {
  final JdbcTemplate db; final Access access;
  PlacementController(JdbcTemplate db,Access access){this.db=db;this.access=access;}
  record Company(@NotBlank String name,@NotBlank String website,@Email @NotBlank String contactEmail){}
- record Drive(@NotNull UUID companyId,@NotBlank String title,@NotBlank String description,@NotNull @Future OffsetDateTime deadline,@Min(1950) @Max(2200) int minGraduationYear,@NotEmpty List<UUID> collegeIds){}
+ record Drive(@NotNull UUID companyId,@NotBlank String title,@NotBlank String description,@NotNull @Future OffsetDateTime deadline,@Min(1950) @Max(2200) int minGraduationYear,@NotEmpty List<@NotNull UUID> collegeIds){}
  @GetMapping("/companies") List<Map<String,Object>> companies(Authentication a){access.require(a,"SUPER_ADMIN");return db.queryForList("select * from placement.companies order by name");}
  @PostMapping("/companies") @Transactional Map<String,Object> company(Authentication a,@Valid @RequestBody Company c){
   access.require(a,"SUPER_ADMIN");

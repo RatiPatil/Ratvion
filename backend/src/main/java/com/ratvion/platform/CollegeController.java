@@ -12,7 +12,7 @@ class CollegeController {
  final JdbcTemplate db; final Access access;
  CollegeController(JdbcTemplate db,Access access){this.db=db;this.access=access;}
  record College(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=30) String code,@NotBlank @Size(max=100) String city){}
- record Member(@NotBlank String subject,@Pattern(regexp="COLLEGE_ADMIN|TPO|DEPARTMENT_ADMIN|FACULTY|STUDENT") String role){}
+ record Member(@NotBlank String subject,@NotBlank @Pattern(regexp="COLLEGE_ADMIN|TPO|DEPARTMENT_ADMIN|FACULTY|STUDENT") String role){}
  record Student(@NotBlank String enrollmentNo,@NotBlank String fullName,@NotBlank @Email String email,@NotBlank String program,@Min(1950) @Max(2200) int graduationYear,String subject){}
  @GetMapping("/me") Map<String,Object> me(Authentication a){return Map.of("subject",a.getName(),"roles",a.getAuthorities().stream().map(x->x.getAuthority().replaceFirst("^ROLE_","")).toList());}
  @GetMapping("/colleges") List<Map<String,Object>> colleges(Authentication a){
