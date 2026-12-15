@@ -45,5 +45,22 @@ class PlacementController {
   }
   access.college(a,id,"COLLEGE_ADMIN","TPO");return db.queryForList("select * from placement.applications where college_id=?",id);
  }
+ record Transition(@NotBlank String status){}
+ @PostMapping("/colleges/{id}/applications/{application}/transition") @Transactional void transition(Authentication a,@PathVariable UUID id,@PathVariable UUID application,@Valid @RequestBody Transition t){
+  access.college(a,id,"TPO","COLLEGE_ADMIN");
+  var rows=db.queryForList("select status from placement.applications where college_id=? and id=? for update",id,application);
+  if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+  String current=(String)rows.getFirst().get("status");
+  var allowed=Map.of("APPLIED",Set.of("SHORTLISTED","REJECTED"),"SHORTLISTED",Set.of("INTERVIEW","REJECTED"),"INTERVIEW",Set.of("OFFERED","REJECTED"));
+  if(!allowed.getOrDefault(current,Set.of()).contains(t.status()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid application transition");
+  db.update("update placement.applications set status=? where college_id=? and id=?",t.status(),id,application);
+  audit(a,"APPLICATION_"+t.status(),application);
+ }
+ @PostMapping("/colleges/{id}/applications/{application}/accept") @Transactional void accept(Authentication a,@PathVariable UUID id,@PathVariable UUID application){
+  access.require(a,"STUDENT");access.college(a,id,"STUDENT");
+  int n=db.update("update placement.applications a set status='ACCEPTED' from academic.students s where a.student_id=s.id and a.college_id=? and a.id=? and a.status='OFFERED' and s.subject=?",id,application,a.getName());
+  if(n==0)throw new ResponseStatusException(HttpStatus.CONFLICT,"No available offer");
+  audit(a,"APPLICATION_ACCEPTED",application);
+ }
  void audit(Authentication a,String action,UUID id){db.update("insert into audit.events(actor,action,resource_id) values (?,?,?)",a.getName(),action,id);}
 }
