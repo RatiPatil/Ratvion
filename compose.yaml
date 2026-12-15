@@ -29,6 +29,8 @@ services:
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/ratvion
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      RATVION_JUDGE_URL: ${RATVION_JUDGE_URL:-}
+      RATVION_JUDGE_TOKEN: ${RATVION_JUDGE_TOKEN:-}
       OIDC_ISSUER: http://localhost:8080/realms/ratvion
       OIDC_JWKS: http://keycloak:8080/realms/ratvion/protocol/openid-connect/certs
     depends_on:
