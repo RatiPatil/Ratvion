@@ -29,3 +29,28 @@ DO $$ BEGIN
 END $$;
 COMMIT;
 RESET ROLE;
+INSERT INTO placement.companies(id,name,website,contact_email) VALUES ('30000000-0000-0000-0000-000000000001','Company One','https://example.test','company@example.test');
+INSERT INTO placement.drives(id,company_id,title,description,deadline,min_graduation_year) VALUES ('40000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','Developer','Role',now()+interval '1 day',2027);
+INSERT INTO placement.drive_colleges VALUES ('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');
+INSERT INTO placement.company_memberships VALUES ('30000000-0000-0000-0000-000000000001','recruiter-one','RECRUITER');
+INSERT INTO placement.recruiter_drives VALUES ('40000000-0000-0000-0000-000000000001','recruiter-one');
+INSERT INTO placement.applications(id,drive_id,college_id,student_id) VALUES ('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001');
+SET ROLE ratvion_app;
+BEGIN;
+SELECT set_config('ratvion.subject','recruiter-one',true),set_config('ratvion.roles','RECRUITER',true);
+DO $$ BEGIN
+ IF (SELECT count(*) FROM placement.applications)<>1 THEN RAISE EXCEPTION 'Assigned recruiter access failed'; END IF;
+ IF (SELECT count(*) FROM academic.students)<>1 THEN RAISE EXCEPTION 'Candidate isolation failed'; END IF;
+END $$;
+COMMIT;
+BEGIN;
+SELECT set_config('ratvion.subject','admin-one',true),set_config('ratvion.roles','COLLEGE_ADMIN',true);
+UPDATE placement.applications SET status='SHORTLISTED' WHERE id='50000000-0000-0000-0000-000000000001';
+COMMIT;
+BEGIN;
+SELECT set_config('ratvion.subject','student-one',true),set_config('ratvion.roles','STUDENT',true);
+DO $$ BEGIN
+ IF (SELECT count(*) FROM communication.notifications)<>1 THEN RAISE EXCEPTION 'Student notification failed'; END IF;
+END $$;
+COMMIT;
+RESET ROLE;

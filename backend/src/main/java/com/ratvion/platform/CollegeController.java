@@ -35,14 +35,25 @@ class CollegeController {
  }
  @PostMapping("/colleges/{id}/students") @Transactional Map<String,Object> student(Authentication a,@PathVariable UUID id,@Valid @RequestBody Student s){
   access.college(a,id,"COLLEGE_ADMIN");
+  checkBinding(a,id,s.subject());
+  db.queryForObject("select pg_advisory_xact_lock(hashtext(?))::text",String.class,id.toString());
+  var limits=db.queryForList("select p.student_limit from billing.subscriptions s join billing.plans p on p.id=s.plan_id where s.college_id=? and current_date between s.starts_on and s.ends_on",id);
+  if(!limits.isEmpty()&&db.queryForObject("select count(*) from academic.students where college_id=?",Integer.class,id)>=((Number)limits.getFirst().get("student_limit")).intValue())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Student quota reached");
   var sid=db.queryForObject("insert into academic.students(college_id,enrollment_no,full_name,email,program,graduation_year,subject) values (?,?,?,?,?,?,?) returning id",UUID.class,id,s.enrollmentNo(),s.fullName(),s.email(),s.program(),s.graduationYear(),s.subject());
   audit(a,"STUDENT_CREATED",sid); return Map.of("id",sid);
  }
  @PatchMapping("/colleges/{id}/students/{sid}") @Transactional void update(Authentication a,@PathVariable UUID id,@PathVariable UUID sid,@Valid @RequestBody Student s){
   access.college(a,id,"COLLEGE_ADMIN");
-  int count=db.update("update academic.students set enrollment_no=?,full_name=?,email=?,program=?,graduation_year=?,subject=? where college_id=? and id=?",s.enrollmentNo(),s.fullName(),s.email(),s.program(),s.graduationYear(),s.subject(),id,sid);
+  if(access.role(a,"SUPER_ADMIN"))checkBinding(a,id,s.subject());
+  else if(s.subject()!=null)access.deny();
+  int count=db.update("update academic.students set enrollment_no=?,full_name=?,email=?,program=?,graduation_year=?,subject=case when ? then ? else subject end where college_id=? and id=?",s.enrollmentNo(),s.fullName(),s.email(),s.program(),s.graduationYear(),access.role(a,"SUPER_ADMIN"),s.subject(),id,sid);
   if(count==0)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
   audit(a,"STUDENT_UPDATED",sid);
+ }
+ void checkBinding(Authentication a,UUID college,String subject){
+  if(subject==null)return;
+  access.require(a,"SUPER_ADMIN");
+  if(!Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from iam.memberships where subject=? and college_id=? and role='STUDENT')",Boolean.class,subject,college)))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Student identity must have a membership in the college");
  }
  void audit(Authentication a,String action,UUID id){db.update("insert into audit.events(actor,action,resource_id) values (?,?,?)",a.getName(),action,id);}
 }

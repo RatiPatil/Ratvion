@@ -15,6 +15,10 @@ spring:
         jwt:
           issuer-uri: ${OIDC_ISSUER:http://localhost:8080/realms/ratvion}
           jwk-set-uri: ${OIDC_JWKS:http://localhost:8080/realms/ratvion/protocol/openid-connect/certs}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   jackson:
     deserialization:
       fail-on-unknown-properties: true
