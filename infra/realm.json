@@ -1,0 +1,68 @@
+{
+  "realm": "ratvion",
+  "enabled": true,
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "SUPER_ADMIN"
+      },
+      {
+        "name": "COLLEGE_ADMIN"
+      },
+      {
+        "name": "TPO"
+      },
+      {
+        "name": "DEPARTMENT_ADMIN"
+      },
+      {
+        "name": "FACULTY"
+      },
+      {
+        "name": "PROBLEM_SETTER"
+      },
+      {
+        "name": "COMPANY_ADMIN"
+      },
+      {
+        "name": "RECRUITER"
+      },
+      {
+        "name": "STUDENT"
+      },
+      {
+        "name": "SUPPORT_ADMIN"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ratvion-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ratvion-api",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

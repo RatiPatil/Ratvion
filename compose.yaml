@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ratvion
+      POSTGRES_USER: ratvion
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ratvion"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ./infra/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - identity:/opt/keycloak/data
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/ratvion
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      OIDC_ISSUER: http://localhost:8080/realms/ratvion
+      OIDC_JWKS: http://keycloak:8080/realms/ratvion/protocol/openid-connect/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["127.0.0.1:8081:8081"]
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  data:
+  identity:
