@@ -31,6 +31,8 @@ services:
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       RATVION_JUDGE_URL: ${RATVION_JUDGE_URL:-}
       RATVION_JUDGE_TOKEN: ${RATVION_JUDGE_TOKEN:-}
+      RATVION_AI_URL: ${RATVION_AI_URL:-}
+      RATVION_AI_TOKEN: ${AI_INTERNAL_TOKEN:-}
       OIDC_ISSUER: http://localhost:8080/realms/ratvion
       OIDC_JWKS: http://keycloak:8080/realms/ratvion/protocol/openid-connect/certs
     depends_on:
@@ -40,6 +42,13 @@ services:
   frontend:
     build: ./frontend
     ports: ["127.0.0.1:3000:3000"]
+  ai:
+    profiles: ["ai"]
+    build: ./ai
+    environment:
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:1.5b}
 volumes:
   data:
   identity:
