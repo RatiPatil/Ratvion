@@ -36,6 +36,27 @@ assert req(s,"/submit",{"problemId":p["id"],"source":code})["verdict"]=="Accepte
 assert req(s,"/submit",{"problemId":p["id"],"source":"print(999)"})["verdict"]=="Wrong answer"
 assert req(s,"/dashboard")["solved"]==1
 assert req(s,"/problems/"+p["id"])["draft"]=="print(999)"
+assert req(s,"/languages")["execution"]==["javascript"]
+req(s,"/draft",{"problemId":p["id"],"source":"public class Main {}","language":"java"})
+assert {x["language"]:x["source"] for x in req(s,"/problems/"+p["id"])["drafts"]}=={"javascript":"print(999)","java":"public class Main {}"}
+req(s,"/run",{"problemId":p["id"],"source":"public class Main {}","language":"java"},expected=503)
+payload={"title":"Test lifecycle","difficulty":"Easy","topic":"Math","statement":"Print number","inputFormat":"One integer","outputFormat":"One integer","constraints":"1-10","hints":"Use input","editorial":"Read and print","tests":[{"input":"1","expected":"1","hidden":False},{"input":"9","expected":"9","hidden":True}]}
+req(s,"/admin/problems",payload,expected=403)
+pid=req(a,"/admin/problems",payload)["id"]
+assert not any(x["id"]==pid for x in req(s,"/problems"))
+req(s,"/problems/"+pid,expected=404)
+req(a,"/admin/problems/"+pid+"/edit",{**payload,"title":"Updated lifecycle"})
+assert len(req(a,"/admin/problems/"+pid)["tests"])==2
+req(a,"/admin/problems/"+pid+"/status",{"status":"Published"})
+assert next(x for x in req(s,"/problems") if x["id"]==pid)["title"]=="Updated lifecycle"
+assert len(req(s,"/problems/"+pid)["examples"])==1
+assert req(s,"/problems/"+pid)["editorial"]==""
+req(a,"/admin/problems/"+pid+"/edit",payload,expected=409)
+req(s,"/admin/problems/"+pid,expected=403)
+req(a,"/admin/problems/"+pid+"/status",{"status":"Archived"})
+req(s,"/problems/"+pid,expected=404)
+req(s,"/run",{"problemId":pid,"source":"print(1)"},expected=404)
+
 req(other,"/signup",{"name":"Other","email":"other-"+uuid.uuid4().hex+"@example.test","password":"test-password-123"})
 req(other,"/profile",profile)
 assert req(other,"/problems/"+p["id"])["draft"]==""
