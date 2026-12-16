@@ -52,7 +52,7 @@ jobs:
         run: |
           dc() { docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml "$@"; }
           dc up -d pgadmin
-          curl --retry 50 --retry-delay 2 --retry-connrefused -fsS http://localhost:5050/misc/ping
+          curl --retry 50 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://localhost:5050/misc/ping
           dc exec -T -e PGPASSWORD="$CODEVIA_READER_PASSWORD" postgres psql -h postgres -U codevia_reader -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
           SELECT count(*) FROM app_v2.registered_users;
           SELECT count(*) FROM app_v2.profiles;
@@ -62,7 +62,7 @@ jobs:
           PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/pgadmin.cjs
       - name: Diagnostics
         if: failure()
-        run: docker compose -p ratvion-demo -f compose.demo.yaml ps -a; docker compose -p ratvion-demo -f compose.demo.yaml logs --tail 100
+        run: docker compose -p ratvion-demo -f compose.demo.yaml ps -a; docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml logs --tail 100
       - name: Clean temporary CI data
         if: always()
         run: docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml down --volumes --remove-orphans

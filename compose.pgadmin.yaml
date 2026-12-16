@@ -31,10 +31,9 @@ services:
       reader-init:
         condition: service_completed_successfully
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@codevia.test
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
       PGADMIN_DEFAULT_PASSWORD: ${CODEVIA_PGADMIN_PASSWORD:?Missing pgAdmin login}
       PGADMIN_CONFIG_CHECK_EMAIL_DELIVERABILITY: "False"
-      PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS: "['test']"
       PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
       PGPASS_FILE: /tmp/codevia-pass
     configs:

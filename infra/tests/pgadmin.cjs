@@ -6,8 +6,9 @@ const {execFileSync}=require('node:child_process');
  const browser=await chromium.launch({headless:true,executablePath,args:['--no-sandbox']});
  try {
   const page=await browser.newPage();
+  page.on('pageerror', e=>console.error(e.message));
   await page.goto('http://localhost:5050/');
-  await page.locator('input[type=email],input[name=email]').first().fill('admin@codevia.test');
+  await page.locator('input[type=email],input[name=email]').first().fill('admin@example.com');
   await page.locator('input[type=password]').first().fill(process.env.CODEVIA_PGADMIN_PASSWORD);
   await page.locator('input[type=password]').first().press('Enter');
   const expand=async label=>{
@@ -19,5 +20,5 @@ const {execFileSync}=require('node:child_process');
   await expand('Codevia');
   await page.getByText(/^Databases( \(\d+\))?$/).first().waitFor();
   console.log('PASS pgAdmin login and connection to Codevia');
- } finally {await browser.close()}
+ } catch(e){console.error((await browser.contexts()[0].pages()[0].locator("body").innerText()).slice(0,750));throw e} finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

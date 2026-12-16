@@ -54,7 +54,7 @@ if ($Database) {
     if (-not $available) {throw "pgAdmin did not become ready. Check the pgadmin container logs."}
     $line=(Select-String -Path ".env.demo" -Pattern "^CODEVIA_PGADMIN_PASSWORD=" | Select-Object -Last 1).Line
     Set-Clipboard -Value ($line.Split('=')[1].Trim())
-    Write-Host "pgAdmin login: admin@codevia.test  Password copied. Paste with Ctrl+V."
+    Write-Host "pgAdmin login: admin@example.com  Password copied. Paste with Ctrl+V."
     Write-Host "Servers > Codevia > Databases > ratvion_demo > Schemas > app_v2 > Tables"
     Start-Process "http://localhost:5050"
     exit 0
