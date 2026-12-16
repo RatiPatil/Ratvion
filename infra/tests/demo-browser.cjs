@@ -22,9 +22,14 @@ const {execFileSync}=require('node:child_process');
  await p.getByRole('button',{name:/Sum two integers/}).click();
  await p.getByRole('button',{name:'Plain text'}).click();
  await p.getByLabel('Source code').fill('const [a,b]=stdin.trim().split(/\\s+/).map(Number); print(a+b);');
+ await p.getByRole('button',{name:'Run code',exact:true}).click();
+ await p.getByText('1 / 1 tests passed').waitFor({timeout:30000});
  await p.getByRole('button',{name:'Submit',exact:true}).click();
  await p.getByText('3 / 3 tests passed').waitFor({timeout:30000});
- for(const width of [1440,390]){await p.setViewportSize({width,height:844});if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Horizontal overflow at '+width);}
+ for(const width of [1440,1024,390]){await p.setViewportSize({width,height:844});await p.waitForTimeout(100);if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Horizontal overflow at '+width);
+ if(width>=1024){const stable=await p.evaluate(()=>{const top=document.querySelector('.top').getBoundingClientRect(), studio=document.querySelector('.solve-grid').getBoundingClientRect();return top.top===0&&studio.bottom<=innerHeight+1&&document.documentElement.scrollHeight<=innerHeight+1});if(!stable)throw Error('Desktop workspace escaped viewport at '+width);}}
+ await p.setViewportSize({width:1440,height:900});await p.getByRole('button',{name:'Expand editor'}).click();if(await p.locator('.solve-description').isVisible())throw Error('Expand editor failed');await p.getByRole('button',{name:'Show problem'}).click();
+ await p.getByRole('tab',{name:'Submissions'}).click();await p.getByText('3/3',{exact:true}).waitFor();
  await p.getByRole('button',{name:'Problems',exact:false}).click();
  await nav.getByRole('button',{name:'Placement'}).click();
  await p.getByRole('heading',{name:'Placement',exact:true}).waitFor();

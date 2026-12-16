@@ -26,6 +26,12 @@ p=next(x for x in req(s,"/problems") if x["title"]=="Sum two integers")
 assert len(req(s,"/problems/"+p["id"])["examples"])==1
 code="const [a,b]=stdin.trim().split(/\\s+/).map(Number); print(a+b);"
 assert req(s,"/run",{"problemId":p["id"],"source":code,"input":"12 7"})["output"].strip()=="19"
+sample=req(s,"/run-samples",{"problemId":p["id"],"source":code})
+assert sample["verdict"]=="Accepted" and sample["total"]==1 and sample["passed"]==1
+assert sample["cases"][0]["expected"]=="8" and sample["cases"][0]["output"].strip()=="8"
+assert req(s,"/run-samples",{"problemId":p["id"],"source":"print(999)"})["verdict"]=="Wrong answer"
+assert req(s,"/dashboard")["attempted"]==0
+
 assert req(s,"/submit",{"problemId":p["id"],"source":code})["verdict"]=="Accepted"
 assert req(s,"/submit",{"problemId":p["id"],"source":"print(999)"})["verdict"]=="Wrong answer"
 assert req(s,"/dashboard")["solved"]==1
