@@ -7,6 +7,6 @@ import org.springframework.security.web.SecurityFilterChain;
 class SimpleSecurity {
  @Bean SecurityFilterChain simpleSecurity(HttpSecurity http)throws Exception{
   return http.csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-   .authorizeHttpRequests(a->a.requestMatchers("/actuator/health","/api/simple/**").permitAll().anyRequest().denyAll()).build();
+   .authorizeHttpRequests(a->a.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll().requestMatchers("/actuator/health","/api/simple/**").permitAll().anyRequest().denyAll()).build();
  }
 }
