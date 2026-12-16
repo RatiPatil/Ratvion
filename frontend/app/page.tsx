@@ -1,18 +1,22 @@
+'use client';
 import Link from 'next/link';
+import {useState} from 'react';
 import {roles} from './roles';
 const groups=[
- {title:'Learn & grow',description:'Your journey from campus to career.',paths:['student','faculty','problems']},
- {title:'Manage your institution',description:'Build a stronger, connected campus.',paths:['college','department','placement']},
- {title:'Hire & operate',description:'Connect verified talent with opportunity.',paths:['company','recruiter','admin','support']}
+ {title:'Students & learning',description:'Learning, coding and assessments',paths:['student','faculty','problems']},
+ {title:'Institutions',description:'Academic and placement management',paths:['college','department','placement']},
+ {title:'Companies & operations',description:'Recruitment and platform administration',paths:['company','recruiter','admin','support']}
 ];
 const symbols:Record<string,string>={student:'ST',faculty:'FA',problems:'</>',college:'CO',department:'DE',placement:'TP',company:'CP',recruiter:'RE',admin:'SA',support:'SP'};
 const demo=process.env.NEXT_PUBLIC_DEMO_MODE==='true';
-export default function Page(){return <main className="landing premium-landing">{demo&&<div className="demo-banner">LOCAL DEVELOPMENT PREVIEW · Synthetic data only · No login required</div>}
- <header className="site-header"><Link href="/" className="brand"><span className="brand-mark">R</span><span>RATVION<small>Talent Intelligence</small></span></Link><nav aria-label="Main navigation"><a href="#features">Platform</a><a href="#portals">Workspaces</a></nav><Link className="button small-button" href="/admin">{demo?'Open admin workspace':'Admin sign in'} <span aria-hidden="true">↗</span></Link></header>
- <section className="hero premium-hero"><div className="hero-copy"><span className="eyebrow"><span className="live-dot"/> CAMPUS TO CAREER</span><h1>Build talent.<br/>Unlock <em>potential.</em></h1><p>One intelligent workspace for learning, competitive coding, verified academic records and campus recruitment.</p><div className="hero-actions"><Link href="/student" className="button">Student workspace <span aria-hidden="true">→</span></Link><a href="#portals" className="secondary-button">Explore all roles</a></div><div className="trust-line"><span>✓ Secure role access</span><span>✓ Connected campus workflows</span></div></div>
- <div className="hero-art" aria-label="Illustrative diagram of connected RATVION workflows"><div className="art-top"><span className="art-logo">R</span><div><strong>Campus intelligence</strong><small>One connected ecosystem</small></div><span className="art-pill">PLATFORM</span></div><div className="art-grid"><article><span>01 / Academic</span><strong>Verified profiles</strong><div className="art-bars"><i/><i/><i/></div></article><article><span>02 / Coding</span><strong>Skills in action</strong><div className="art-code">for (skill of goals) <br/>　build(skill);</div></article><article className="art-wide"><span>03 / Recruitment</span><strong>From learning to hiring</strong><div className="art-steps"><b>Learn</b><i/><b>Assess</b><i/><b>Apply</b></div></article></div><div className="art-bottom">Illustration of platform capabilities</div></div>
- </section>
- <section id="features" className="feature-strip"><div><span>01</span><h3>Learn & compete</h3><p>Practice coding, participate in assessments and develop your skills.</p></div><div><span>02</span><h3>Manage & verify</h3><p>Organize student records and institutional workflows securely.</p></div><div><span>03</span><h3>Discover & hire</h3><p>Connect eligible candidates with campus recruitment opportunities.</p></div></section>
- <section id="portals" className="workspaces"><div className="section-heading"><span className="eyebrow">YOUR NEXT STEP</span><h2>Choose your workspace</h2><p>{demo?'Open any workspace directly to test the application.':'Select the portal that matches your assigned role.'}</p></div>{groups.map(group=><section className="workspace-group" key={group.title}><div className="group-header"><h3>{group.title}</h3><p>{group.description}</p></div><div className="portals">{roles.filter(r=>group.paths.includes(r[0])).map(([path,role,name,description])=><Link href={'/'+path} key={role} className="tile premium-tile"><span className="role-symbol">{symbols[path]}</span><div><h3>{name}</h3><p>{description}</p></div><span className="tile-arrow" aria-hidden="true">↗</span></Link>)}</div></section>)}</section>
- <footer className="site-footer"><span className="brand"><span className="brand-mark">R</span> RATVION</span><span>Code. Compete. Conquer.</span><a href="#portals">Back to workspaces ↑</a></footer>
- </main>}
+export default function Page(){
+ const [group,setGroup]=useState(0);
+ return <div className="home-v2"><main className="home-wrap"><header className="home-header"><Link href="/" className="brand"><span className="brand-mark">R</span><span>RATVION<small>Campus Talent Intelligence</small></span></Link><Link className="button small-button" href="/admin">{demo?'Admin workspace':'Admin sign in'} <span aria-hidden="true">↗</span></Link></header>
+ <section className="home-welcome"><div><span className="eyebrow">{demo?'DEVELOPMENT PREVIEW':'CAMPUS TALENT PLATFORM'}</span><h1>From campus<br/>to opportunity.</h1><p>One workspace for skills, academic records and recruitment.</p><Link href="/student" className="button">Student workspace →</Link></div><div className="home-graphic" aria-hidden="true"><span>RATVION</span><div className="graphic-line"><i>01</i><b>Learn</b></div><div className="graphic-line"><i>02</i><b>Assess</b></div><div className="graphic-line"><i>03</i><b>Get hired</b></div></div></section>
+ {demo&&<p className="home-note"><span className="live-dot"/> Local preview uses synthetic records. No sign-in required.</p>}
+ <section className="home-workspaces"><div className="home-section-heading"><div><h2>Select your workspace</h2><p>Choose an area of the platform to continue.</p></div><span>{roles.length} available roles</span></div>
+ <div className="home-tabs" role="group" aria-label="Workspace category">{groups.map((g,i)=><button key={g.title} aria-pressed={group===i} className={group===i?'selected':''} onClick={()=>setGroup(i)}>{g.title}</button>)}</div>
+ <div className="home-role-grid">{roles.filter(r=>groups[group].paths.includes(r[0])).sort((a,b)=>groups[group].paths.indexOf(a[0])-groups[group].paths.indexOf(b[0])).map(([path,role,name,description])=><Link href={'/'+path} key={role} className="home-role"><span className="home-role-icon">{symbols[path]}</span><div><h3>{name}</h3><p>{description}</p></div><span className="home-role-arrow">→</span></Link>)}</div></section>
+ <footer className="home-footer"><span>RATVION · Code. Compete. Conquer.</span><Link href="/support">Support</Link></footer>
+ </main></div>
+}

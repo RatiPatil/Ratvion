@@ -16,6 +16,10 @@ preflight=urllib.request.Request(BASE+"/me",method="OPTIONS",headers={"Origin":"
 with urllib.request.urlopen(preflight,timeout=15) as response:
     assert response.headers.get("Access-Control-Allow-Origin")=="http://localhost:3001"
 print("PASS browser CORS preflight")
+proxy=urllib.request.Request("http://localhost:3001/api/me",headers={"X-Ratvion-Demo-Role":"STUDENT"})
+with urllib.request.urlopen(proxy,timeout=15) as response:
+    assert json.loads(response.read())["roles"]==["STUDENT"]
+print("PASS same-origin application API proxy")
 C="a0000000-0000-0000-0000-000000000001"
 B="a0000000-0000-0000-0000-000000000002"
 P="/colleges/"+C

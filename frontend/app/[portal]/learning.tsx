@@ -1,4 +1,5 @@
 'use client';
+import DataTable from './data-table';
 import {useState,useEffect,FormEvent} from 'react';
 import dynamic from 'next/dynamic';
 const CodeEditor=dynamic(()=>import('./code-editor'),{ssr:false});
@@ -6,7 +7,7 @@ type Row=Record<string,unknown>;
 type Api=(path:string,body?:Row)=>Promise<any>;
 const field=(name:string,label:string,type='text')=><label key={name}>{label}<input name={name} type={type} required/></label>;
 const area=(name:string,label:string)=><label>{label}<textarea name={name} rows={5} required/></label>;
-function Grid({rows}:{rows:Row[]}){return rows.length?<div className="table"><table><thead><tr>{Object.keys(rows[0]).map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={String(r.id||i)}>{Object.keys(rows[0]).map(k=><td key={k}>{typeof r[k]==='object'?JSON.stringify(r[k]):String(r[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p>No records.</p>;}
+function Grid({rows}:{rows:Row[]}){return <DataTable rows={rows}/>;}
 export default function Learning({section,role,college,api}:{section:string,role:string,college:string,api:Api}){
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState(''),[result,setResult]=useState<Row|null>(null),[message,setMessage]=useState(''),[error,setError]=useState(''),[answers,setAnswers]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[availableProblems,setAvailableProblems]=useState<Row[]>([]),[providers,setProviders]=useState<Row|null>(null);
  const base=section==='coding'?'/coding/problems':section==='contests'?'/contests':section==='exams'?'/colleges/'+college+'/exams':section==='career'?'/colleges/'+college+'/career/skills':'/support/tickets';

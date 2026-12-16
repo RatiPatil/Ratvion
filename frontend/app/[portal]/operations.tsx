@@ -1,4 +1,5 @@
 'use client';
+import DataTable from './data-table';
 import {useState,useEffect,FormEvent} from 'react';
 type Row=Record<string,unknown>;type Api=(path:string,body?:Row)=>Promise<any>;type Transfer=(path:string,body?:FormData)=>Promise<Response>;
 export default function Operations({section,role,college,api,transfer}:{section:string,role:string,college:string,api:Api,transfer:Transfer}){
@@ -18,4 +19,4 @@ export default function Operations({section,role,college,api,transfer}:{section:
  {section==='documents'&&college&&<><p>Private PDF files only, up to 5 MB. Do not upload confidential documents to a development deployment.</p><form onSubmit={e=>{e.preventDefault();const f=e.currentTarget;const data=new FormData(f);void act(async()=>{await transfer(docs,data);f.reset();setNotice('Document uploaded');await load();});}}><label>Category<select name="category"><option>RESUME</option><option>CERTIFICATE</option><option>ACADEMIC</option></select></label><label>PDF file<input name="file" type="file" accept=".pdf,application/pdf" required/></label><button disabled={busy}>Upload PDF</button></form>{rows.map(r=><div key={String(r.id)} className="panel"><p>{String(r.name)} · {String(r.category)}</p><button disabled={busy} onClick={()=>act(async()=>{const response=await transfer(docs+'/'+r.id);const object=URL.createObjectURL(await response.blob());const a=document.createElement('a');a.href=object;a.download=String(r.name);a.click();setTimeout(()=>URL.revokeObjectURL(object),1000);})}>Download</button></div>)}</>}
  </section>;
 }
-function Grid({rows}:{rows:Row[]}){return rows.length?<div className="table"><table><thead><tr>{Object.keys(rows[0]).map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={String(r.id||i)}>{Object.keys(rows[0]).map(k=><td key={k}>{String(r[k]??'—')}</td>)}</tr>)}</tbody></table></div>:<p>No records.</p>;}
+function Grid({rows}:{rows:Row[]}){return <DataTable rows={rows}/>;}
