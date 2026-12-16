@@ -35,7 +35,7 @@ body{height:100%;overflow-x:hidden}
 .solve-tool{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 12px;flex:none;min-height:43px;background:#f9fafb;border-bottom:1px solid #e3e7eb;flex-wrap:wrap}
 .solve-tool>strong{font-size:12px}.solve-tool-actions{display:flex;gap:2px;flex-wrap:wrap}
 .solve-code{flex:1;min-height:0;min-width:0;background:#1e1e1e;overflow:hidden;position:relative}.solve-code>section{height:100%!important}.solve-code.is-light{background:white}.solve-code.is-light textarea{background:#fff;color:#222}
-.solve-code textarea{height:100%;width:100%;min-height:0;resize:none}
+.solve-code textarea.code-text{height:100%;width:100%;min-height:0;resize:none}
 .solve-console-body{min-height:0;flex:1;padding:12px 14px;display:grid;align-content:start;gap:8px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 .solve-console-body .muted{color:#778493}.case-result{display:grid;gap:5px;padding:10px;border:1px solid #e5e9ed;border-radius:6px;background:#f7f9fa}
 .solve-actions{display:flex;justify-content:flex-end;gap:8px;padding:9px 12px;border-top:1px solid #e5e9ed;flex:none;background:#fff}

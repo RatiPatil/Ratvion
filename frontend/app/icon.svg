@@ -1,1 +1,10 @@
-<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="c" x2=".35" y2="1"><stop stop-color="#b935ed"/><stop offset=".47" stop-color="#4219e2"/><stop offset="1" stop-color="#1885ff"/></linearGradient></defs><path d="M51 14A25 25 0 1 0 51 50" stroke="url(#c)" stroke-width="11" stroke-linecap="round" fill="none"/><path d="m28 24 11 8-11 8" stroke="url(#c)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+ <title>Codevia</title>
+ <defs>
+  <linearGradient id="indigo" x1="8" y1="6" x2="56" y2="61" gradientUnits="userSpaceOnUse"><stop stop-color="#8271ff"/><stop offset=".54" stop-color="#5549e9"/><stop offset="1" stop-color="#3425a9"/></linearGradient>
+  <linearGradient id="fold" x1="17" y1="24" x2="36" y2="51" gradientUnits="userSpaceOnUse"><stop stop-color="#89f5e4"/><stop offset="1" stop-color="#4cd4ff"/></linearGradient>
+ </defs>
+ <rect x="1" y="1" width="62" height="62" rx="18" fill="url(#indigo)"/>
+ <path d="M11 34q-2-2 0-4L26 15l6 6-11 11 11 11-6 6z" fill="white"/>
+ <path d="m25 36 6-6 6 6 11-17h8L40 47q-2 4-5 0z" fill="url(#fold)"/>
+</svg>
