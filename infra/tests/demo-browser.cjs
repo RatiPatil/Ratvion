@@ -13,9 +13,9 @@ const {execFileSync}=require('node:child_process');
   await p.setViewportSize({width:1440,height:900});
  }
  await p.goto('http://localhost:3001');
- await p.getByRole('button',{name:'Get started'}).waitFor();
+ await p.locator('header').getByRole('button',{name:'Get started'}).waitFor();
  await narrow('Home');
- await p.getByRole('button',{name:'Get started'}).click();
+ await p.locator('header').getByRole('button',{name:'Get started'}).click();
  await p.getByLabel('Full name').fill('Browser Student');
  const email='browser-'+Date.now()+'@example.test';
  await p.getByLabel('Email').fill(email);
