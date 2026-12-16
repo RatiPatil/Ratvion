@@ -12,7 +12,7 @@ const {execFileSync}=require('node:child_process');
   const base='http://localhost:3001';
   await page.goto(base);
   await page.getByText('Local preview uses synthetic records',{exact:false}).waitFor();
-  await page.getByRole('link',{name:'Open admin workspace'}).click();
+  await page.getByRole('link',{name:'Admin workspace'}).click();
   await page.getByRole('heading',{name:'Workspace overview'}).waitFor({timeout:30000}).catch(async e=>{console.error('Page:',page.url(),(await page.locator('body').innerText()).slice(0,1500));throw e;});
   await page.getByText('Development preview · Synthetic records only',{exact:true}).waitFor();
   await page.getByRole('navigation',{name:'Workspace navigation'}).getByRole('button',{name:/Colleges/}).click();
