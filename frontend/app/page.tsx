@@ -10,7 +10,7 @@ const templates:Record<string,string>={javascript:starter,java:'import java.util
 const names:Record<string,string>={javascript:'JavaScript',java:'Java',python:'Python',cpp:'C++'};
 function Logo(){return <span className="cvLogo"><img src="/icon.svg" alt="" width="36" height="36"/>CODEVIA</span>}
 function Icon({i=0}:{i?:number}){
- const paths=['M8 6L2 12l6 6m8-12 6 6-6 6M14 3l-4 18','M5 3h14v5c0 12-14 12-14 0ZM5 5H1q0 7 5 7m13-7h4q0 7-5 7M12 17v4m-5 0h10','M4 22a8 8 0 0 1 16 0M12 2a4 4 0 1 0 .01 8A4 4 0 0 0 12 2','M10 2a8 8 0 1 0 .01 16A8 8 0 0 0 10 2M16 16l6 6','M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z'];
+ const paths=['M8 6L2 12l6 6m8-12 6 6-6 6M14 3l-4 18','M5 3h14v5c0 12-14 12-14 0ZM5 5H1q0 7 5 7m13-7h4q0 7-5 7M12 17v4m-5 0h10','M4 22a8 8 0 0 1 16 0M12 2a4 4 0 1 0 .01 8A4 4 0 0 0 12 2','M10 2a8 8 0 1 0 .01 16A8 8 0 0 0 10 2M16 16l6 6','M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z','M8 6V4q0-2 2-2h4q2 0 2 2v2M4 6h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM2 11q10 7 20 0M12 11v1'];
  return <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[i]}/></svg>
 }
 function Home({open}:{open:(s:string)=>void}){
@@ -19,13 +19,13 @@ function Home({open}:{open:(s:string)=>void}){
  const matches=(data||[]).filter((p:R)=>(p.title+' '+p.topic+' '+p.difficulty).toLowerCase().includes(q.trim().toLowerCase()));
  function search(value:string){setQ(value);setShow(true)}
  return <div className="landing"><header><Logo/><div className="homeLinks"><button onClick={()=>search('')}>Coding practice</button><button onClick={()=>open('login')}>Dashboard</button><button onClick={()=>open('login')}>My profile</button></div><button onClick={()=>open('login')}>Log in</button><button className="primary" onClick={()=>open('signup')}>Get started　→</button></header>
- <main className="hero"><section><small className="eyebrow">🟢　For every college. For you.</small>
+ <main className="hero"><section><small className="eyebrow">For every college. For you.</small>
  <h1>Find your next<br/><em>big move.</em><span aria-hidden="true">✳</span></h1>
  <p>Build your profile. Practise coding.<br/>Track your progress in one place.</p>
  <form onSubmit={e=>{e.preventDefault();search(q)}}><Icon i={3}/><input aria-label="Search problems" placeholder="Problem, topic or difficulty" value={q} onChange={e=>{setQ(e.target.value);setShow(false)}}/><button className="primary">Search　→</button></form>
  {show?<div className="results"><button className="text-button" onClick={()=>setShow(false)}>Close results ×</button>{error?'Practice is unavailable.':!data?'Loading…':matches.length?matches.map((p:R)=><button key={p.title} onClick={()=>{sessionStorage.setItem('practice',p.title);open('login')}}>{p.title} · {p.difficulty} ↗</button>):'No matches. Try Easy.'}</div>:<div className="suggest">Try {['Easy','Medium','Hard'].map(x=><button key={x} onClick={()=>search(x)}>{x} ↗</button>)}</div>}
  </section>
- <div className="art">{['Coding practice','Dashboard','My profile'].map((x,i)=><button key={x} onClick={()=>{sessionStorage.setItem('destination',['Coding','Dashboard','Profile'][i]);open('login')}}><small>{['01 / GET STARTED','02 / TRACK PROGRESS',''][i]}</small><b>↗</b><Icon i={i}/><strong>{x}</strong>{!i&&<span>Build. Solve. Repeat.</span>}</button>)}</div></main></div>
+ <div className="art">{['Coding practice','Dashboard','My profile'].map((x,i)=><button key={x} onClick={()=>{sessionStorage.setItem('destination',['Coding','Dashboard','Profile'][i]);open('login')}}><small>{['01 / GET STARTED','02 / TRACK PROGRESS',''][i]}</small><b>↗</b><Icon i={i||5}/><strong>{x}</strong>{!i&&<span>Build. Solve. Repeat.</span>}</button>)}</div></main></div>
 }
 export default function App(){
  const [me,setMe]=useState<R|null>(null),[loading,setLoading]=useState(true),[mode,setMode]=useState('home'),[page,setPage]=useState('Dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[key,setKey]=useState(''),[notice,setNotice]=useState('');

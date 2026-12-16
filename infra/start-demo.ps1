@@ -32,6 +32,7 @@ for ($i=0; $i -lt 90; $i++) {
     Start-Sleep -Seconds 2
 }
 if (-not $ready) {throw "Demo backend not ready. Run docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo logs backend."}
-Write-Host "RATVION application preview: http://localhost:3001"
+Write-Host "Codevia: http://localhost:3001"
 Write-Host "Sign up as a student. Super Admin credentials are stored locally in .env.demo. Existing data is preserved."
+Write-Host "Student password reset inbox (local only): http://localhost:8025"
 Start-Process "http://localhost:3001"
