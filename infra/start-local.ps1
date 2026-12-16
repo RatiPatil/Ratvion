@@ -22,4 +22,6 @@ docker compose up --build -d
 if ($LASTEXITCODE -ne 0) { throw "Compose startup failed. Inspect docker compose logs." }
 Write-Host "Application: http://localhost:3000"
 Write-Host "Identity admin: http://localhost:8080/admin (bootstrap password in .env)"
-Write-Host "Configure role users in Keycloak as documented. Judge0/Ollama are optional external services."
+Write-Host "Preparing your local RATVION owner account..."
+& (Join-Path $PSScriptRoot "setup-owner.ps1")
+Write-Host "Sign in at http://localhost:3000/admin. Judge0/Ollama remain optional external services."

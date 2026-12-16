@@ -53,6 +53,15 @@ jobs:
             done
             if [ "$ready" != true ]; then echo "Service unavailable: $url"; exit 1; fi
           done
+      - name: Verify automated local owner setup
+        shell: pwsh
+        run: |
+          Set-Content -Path .env -Value "KEYCLOAK_ADMIN_PASSWORD=$env:KEYCLOAK_ADMIN_PASSWORD"
+          & ./infra/setup-owner.ps1
+          if (-not (Test-Path ".env.local-admin")) { throw "Local owner credential file was not created." }
+          & ./infra/setup-owner.ps1
+          git check-ignore .env.local-admin
+          if ($LASTEXITCODE -ne 0) { throw "Owner credential file is not ignored." }
       - name: Verify role entry routes
         shell: bash
         run: |
