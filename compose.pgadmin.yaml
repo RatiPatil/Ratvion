@@ -35,17 +35,9 @@ services:
       PGADMIN_DEFAULT_PASSWORD: ${CODEVIA_PGADMIN_PASSWORD:?Missing pgAdmin login}
       PGADMIN_CONFIG_CHECK_EMAIL_DELIVERABILITY: "False"
       PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
-      PGPASS_FILE: /tmp/codevia-pass
-    configs:
-      - source: reader_pass
-        target: /tmp/codevia-pass
     volumes:
       - pgadmin_data:/var/lib/pgadmin
       - ./infra/pgadmin-servers.json:/pgadmin4/servers.json:ro
     ports: ["127.0.0.1:5050:80"]
-configs:
-  reader_pass:
-    content: |
-      postgres:5432:*:codevia_reader:${CODEVIA_READER_PASSWORD:?Missing reader password}
 volumes:
   pgadmin_data:

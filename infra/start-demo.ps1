@@ -1,6 +1,13 @@
-param([switch]$Fast, [switch]$Database)
+param([switch]$Fast, [switch]$Database, [switch]$CopyReader)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
+if ($CopyReader) {
+    $line=(Select-String -Path ".env.demo" -Pattern "^CODEVIA_READER_PASSWORD=" | Select-Object -Last 1).Line
+    if (-not $line) { throw "Start pgadmin.cmd first." }
+    Set-Clipboard -Value ($line.Split('=')[1].Trim())
+    Write-Host "Reader password copied. Paste in the Codevia connection prompt with Ctrl+V."
+    exit 0
+}
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Start Docker Desktop first." }
 docker info --format '{{.ServerVersion}}'
 if ($LASTEXITCODE -ne 0) { throw "Docker Engine is not running." }
@@ -55,6 +62,7 @@ if ($Database) {
     $line=(Select-String -Path ".env.demo" -Pattern "^CODEVIA_PGADMIN_PASSWORD=" | Select-Object -Last 1).Line
     Set-Clipboard -Value ($line.Split('=')[1].Trim())
     Write-Host "pgAdmin login: admin@example.com  Password copied. Paste with Ctrl+V."
+    Write-Host "For the second password, run pgadmin.cmd reader and paste with Ctrl+V."
     Write-Host "Servers > Codevia > Databases > ratvion_demo > Schemas > app_v2 > Tables"
     Start-Process "http://localhost:5050"
     exit 0
