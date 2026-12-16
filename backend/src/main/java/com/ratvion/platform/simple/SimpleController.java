@@ -114,7 +114,26 @@ class SimpleController {
  @PostMapping("/profile") Map<String,Object> profile(@RequestBody Profile p,HttpServletRequest req){mutation(req);User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");if(p.graduationYear==null||p.graduationYear<2000||p.graduationYear>2100)throw fail(HttpStatus.BAD_REQUEST,"Enter graduation year");
   db.update("update app_v2.profiles set name=?,college=?,course=?,graduation_year=?,skills=?,bio=?,city=?,specialty=?,experience=?,goal=?,weekly=?,portfolio=?,github=?,setup_draft=null,onboarding_complete=true,updated_at=now() where account_id=?",str(p.name,100),str(p.college,160),str(p.course,100),p.graduationYear,opt(p.skills,500),opt(p.bio,1000),opt(p.city,100),opt(p.specialty,120),opt(p.experience,60),opt(p.goal,150),p.weekly,link(p.portfolio),link(p.github),u.id);return me(req);}
  @GetMapping("/catalog") List<Map<String,Object>> catalog(){return db.queryForList("select title,topic,difficulty from app_v2.problems where status='Published' order by title");}
- @GetMapping("/dashboard") Map<String,Object> dashboard(HttpServletRequest req){User u=student(req);return db.queryForMap("select (select count(distinct problem_id) from app_v2.submissions where account_id=? and verdict='Accepted') solved,(select count(distinct problem_id) from app_v2.submissions where account_id=?) attempted,(select count(*) from app_v2.problems where status='Published') problems,(select count(*) from app_v2.applications where account_id=?) applications",(Object[])new Object[]{u.id,u.id,u.id});}
+ @GetMapping("/dashboard") Map<String,Object> dashboard(HttpServletRequest req){
+  User u=student(req);
+  var result=new LinkedHashMap<>(db.queryForMap("""
+   with solved_dates as (
+    select problem_id,min(created_at) filter(where verdict='Accepted') as solved_at
+    from app_v2.submissions where account_id=? group by problem_id
+   )
+   select count(solved_at) solved,count(*) attempted,
+    count(*) filter(where solved_at >= (date_trunc('week',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')) as this_week,
+    (select count(*) from app_v2.problems where status='Published') problems,
+    (select count(*) from app_v2.applications where account_id=?) applications
+   from solved_dates
+   """,u.id,u.id));
+  result.put("recent",db.queryForList("""
+   select p.id,p.title,d.language from app_v2.drafts d join app_v2.problems p on p.id=d.problem_id
+   where d.account_id=? and p.status='Published'
+   order by d.updated_at desc limit 1
+   """,u.id));
+  return result;
+ }
  @GetMapping("/problems") List<Map<String,Object>> problems(HttpServletRequest req){User u=student(req);return db.queryForList("select p.id,p.title,p.difficulty,p.topic,exists(select 1 from app_v2.submissions s where s.problem_id=p.id and s.account_id=? and verdict='Accepted') solved from app_v2.problems p where p.status='Published' order by p.created_at,p.title",u.id);}
  @GetMapping("/problems/{id}") Map<String,Object> problem(@PathVariable UUID id,HttpServletRequest req){User u=student(req);var rows=db.queryForList("select id,title,difficulty,topic,statement,input_format,output_format,constraints_text,hints from app_v2.problems where id=? and status='Published'",id);if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Problem not found");var p=new LinkedHashMap<>(rows.getFirst());p.put("examples",db.queryForList("select stdin,expected from app_v2.test_cases where problem_id=? and not hidden order by id",id));var draft=db.queryForList("select source from app_v2.drafts where account_id=? and problem_id=? and language='javascript'",u.id,id);p.put("draft",draft.isEmpty()?"":draft.getFirst().get("source"));p.put("drafts",db.queryForList("select language,source from app_v2.drafts where account_id=? and problem_id=?",u.id,id));p.put("editorial",Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from app_v2.submissions where account_id=? and problem_id=? and verdict='Accepted')",Boolean.class,u.id,id))?db.queryForObject("select editorial from app_v2.problems where id=?",String.class,id):"");p.put("submissions",db.queryForList("select id,verdict,passed,total,created_at,language from app_v2.submissions where account_id=? and problem_id=? order by created_at desc limit 30",u.id,id));return p;}
  @PostMapping("/draft") Map<String,Object> draft(@RequestBody Code c,HttpServletRequest req){mutation(req);User u=student(req);published(c.problemId);String language=language(c.language);if(c.source==null||c.source.length()>50000)throw fail(HttpStatus.BAD_REQUEST,"Invalid code");db.update("insert into app_v2.drafts(account_id,problem_id,source,language) values (?,?,?,?) on conflict(account_id,problem_id,language) do update set source=excluded.source,updated_at=now()",u.id,c.problemId,c.source,language);return Map.of("ok",true);}

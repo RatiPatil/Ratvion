@@ -14,6 +14,11 @@ const {execFileSync}=require('node:child_process');
  }
  await p.goto('http://localhost:3001');
  await p.locator('header').getByRole('button',{name:'Get started'}).waitFor();
+ await p.evaluate(async()=>{
+  for(const [selector,family] of [['body','DM Sans Variable'],['h1','Manrope Variable']]){
+   if(!getComputedStyle(document.querySelector(selector)).fontFamily.includes(family) || !(await document.fonts.load('16px "'+family+'"')).length)throw Error('Missing font '+family);
+  }
+ });
  await narrow('Home');
  await p.locator('header').getByRole('button',{name:'Get started'}).click();
  await p.getByLabel('Full name').fill('Browser Student');
@@ -91,6 +96,11 @@ const {execFileSync}=require('node:child_process');
  await p.getByLabel('Password',{exact:true}).fill('browser-new-password');
  await p.getByRole('button',{name:'Sign in',exact:true}).click();
  await p.getByText('Learn arrays',{exact:true}).waitFor();
+ await p.getByText('1 of 4 problems solved this week.').waitFor();
+ await p.getByRole('button',{name:/Continue practice/}).click();
+ await p.getByRole('button',{name:'Plain text'}).click();
+ await p.waitForFunction(()=>document.querySelector('textarea[aria-label="Source code"]')?.value.includes('print(a+b)'));
+ console.log('PASS fonts, weekly progress and draft recovery');
  console.log('PASS password reset and sign in with saved profile');
  console.log('PASS signup, onboarding, three navigation items, real submission, mobile and logout');
  }finally{await browser.close()}

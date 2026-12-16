@@ -84,3 +84,6 @@ req(s,"/me",expected=401)
 req(other,"/reset",change,expected=400)
 req(s,"/login",{"email":email,"password":change["password"]})
 print("PASS password recovery, session revocation and replay rejection")
+progress=req(s,"/dashboard")
+assert progress["this_week"]==1 and progress["recent"]
+assert req(other,"/dashboard")["this_week"]==0
