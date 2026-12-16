@@ -30,7 +30,7 @@ class DemoSecurity {
   if(!enabled||!url.equals("jdbc:postgresql://postgres:5432/ratvion_demo"))throw new IllegalStateException("Demo mode requires its dedicated local database");
  }
  @Bean SecurityFilterChain demoFilter(HttpSecurity http) throws Exception {
-  return http.csrf(c->c.disable()).cors(c->{}).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+  return http.csrf(c->c.disable()).cors(c->c.configurationSource(demoCors())).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
    .addFilterBefore(new OncePerRequestFilter(){
     @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws ServletException,IOException{
      String role=req.getHeader("X-Ratvion-Demo-Role");

@@ -12,6 +12,10 @@ def req(role, path, body=None, method=None, expected=None):
     except urllib.error.HTTPError as e:
         if expected and e.code in expected:return None
         raise AssertionError(f"{role} {path}: HTTP {e.code} {e.read().decode()[:250]}") from e
+preflight=urllib.request.Request(BASE+"/me",method="OPTIONS",headers={"Origin":"http://localhost:3001","Access-Control-Request-Method":"GET","Access-Control-Request-Headers":"x-ratvion-demo-role"})
+with urllib.request.urlopen(preflight,timeout=15) as response:
+    assert response.headers.get("Access-Control-Allow-Origin")=="http://localhost:3001"
+print("PASS browser CORS preflight")
 C="a0000000-0000-0000-0000-000000000001"
 B="a0000000-0000-0000-0000-000000000002"
 P="/colleges/"+C
@@ -30,7 +34,11 @@ assert any(x["id"]==college for x in req("SUPER_ADMIN","/colleges"))
 student=req("COLLEGE_ADMIN",P+"/students",{"enrollmentNo":"CI-"+suffix,"fullName":"Synthetic CI Student","email":suffix+"@example.invalid","program":"BCA","graduationYear":2028,"subject":None})["id"]
 req("COLLEGE_ADMIN",P+"/students/"+student,{"enrollmentNo":"CI-"+suffix,"fullName":"Updated CI Student","email":suffix+"@example.invalid","program":"BCA","graduationYear":2028,"subject":None},method="PATCH")
 assert any(x["id"]==student and x["full_name"]=="Updated CI Student" for x in req("COLLEGE_ADMIN",P+"/students"))
-print("PASS registration and editing")
+company_new=req("SUPER_ADMIN","/companies",{"name":"CI company "+suffix,"website":"https://example.invalid","contactEmail":"ci@example.invalid","industry":"Software"})["id"]
+new_deadline=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=7)).isoformat()
+new_drive=req("SUPER_ADMIN","/drives",{"companyId":company_new,"title":"CI developer "+suffix,"description":"Synthetic role","deadline":new_deadline,"minGraduationYear":2027,"collegeIds":[C],"requiredSkills":["java","git"],"jobType":"Internship","vacancies":2,"salaryMin":5000,"salaryMax":10000})["id"]
+assert any(x["id"]==new_drive and x["required_skills"]=="java, git" for x in req("STUDENT",P+"/drives"))
+print("PASS registration and editing; structured company and recruitment creation")
 edu=req("STUDENT",P+"/academic/me/education",{"qualification":"Diploma","institution":"Synthetic CI Institute","score":80,"scale":100})["id"]
 req("COLLEGE_ADMIN",P+"/academic/records/"+edu+"/verify",{})
 assert any(x["id"]==edu and x["verified"] for x in req("STUDENT",P+"/academic/me/education"))
@@ -60,7 +68,13 @@ req("STUDENT",P+"/career/skills",{"name":"spring boot","level":"BEGINNER"})
 assert any(x["name"]=="spring boot" for x in req("STUDENT",P+"/career/skills"))
 req("STUDENT",P+"/career/projects",{"title":"CI project","description":"Synthetic integration test"})
 assert req("STUDENT",P+"/career/passport")["projects"]
-print("PASS talent passport")
+req("STUDENT",P+"/talent/profile",{"headline":"CI developer","targetRole":"Java developer","city":"Pune"})
+assert req("STUDENT",P+"/talent/profile")["headline"]=="CI developer"
+req("STUDENT",P+"/talent/certifications",{"name":"CI certificate","issuer":"Synthetic","issuedOn":datetime.date.today().isoformat()})
+assert req("STUDENT",P+"/talent/certifications")
+assert req("STUDENT",P+"/talent/matches")
+assert req("STUDENT","/providers")["judgeConfigured"] is False
+print("PASS talent passport, profile, certificates and matching")
 exam="12000000-0000-0000-0000-000000000001"
 attempt=req("STUDENT",P+"/exams/"+exam+"/start",{})
 answers={q["id"]:("A" if "subclass" in q["prompt"] else "B") for q in attempt["questions"]}

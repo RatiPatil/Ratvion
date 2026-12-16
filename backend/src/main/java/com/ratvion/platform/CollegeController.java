@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 class CollegeController {
  final JdbcTemplate db; final Access access;
  CollegeController(JdbcTemplate db,Access access){this.db=db;this.access=access;}
- record College(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=30) String code,@NotBlank @Size(max=100) String city){}
+ record College(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=30) String code,@NotBlank @Size(max=100) String city,@Size(max=300) String address,@Size(max=200) String website,@Email String contactEmail,@Size(max=200) String university){College(String name,String code,String city){this(name,code,city,null,null,null,null);}}
  record Member(@NotBlank String subject,@NotBlank @Pattern(regexp="COLLEGE_ADMIN|TPO|DEPARTMENT_ADMIN|FACULTY|STUDENT") String role){}
  record Student(@NotBlank String enrollmentNo,@NotBlank String fullName,@NotBlank @Email String email,@NotBlank String program,@Min(1950) @Max(2200) int graduationYear,String subject){}
  @GetMapping("/me") Map<String,Object> me(Authentication a){return Map.of("subject",a.getName(),"roles",a.getAuthorities().stream().map(x->x.getAuthority().replaceFirst("^ROLE_","")).toList());}
@@ -21,7 +21,7 @@ class CollegeController {
  }
  @PostMapping("/colleges") @Transactional Map<String,Object> create(Authentication a,@Valid @RequestBody College c){
   access.require(a,"SUPER_ADMIN");
-  var id=db.queryForObject("insert into tenant.colleges(name,code,city) values (?,?,?) returning id",UUID.class,c.name(),c.code(),c.city());
+  var id=db.queryForObject("insert into tenant.colleges(name,code,city,address,website,contact_email,university) values (?,?,?,?,?,?,?) returning id",UUID.class,c.name(),c.code(),c.city(),c.address(),c.website(),c.contactEmail(),c.university());
   audit(a,"COLLEGE_CREATED",id); return Map.of("id",id);
  }
  @PostMapping("/colleges/{id}/members") @Transactional void member(Authentication a,@PathVariable UUID id,@Valid @RequestBody Member m){

@@ -1,5 +1,6 @@
 package com.ratvion.platform;
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 import java.util.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -14,22 +15,24 @@ import org.springframework.http.HttpStatus;
 class PlacementController {
  final JdbcTemplate db; final Access access;
  PlacementController(JdbcTemplate db,Access access){this.db=db;this.access=access;}
- record Company(@NotBlank String name,@NotBlank String website,@Email @NotBlank String contactEmail){}
- record Drive(@NotNull UUID companyId,@NotBlank String title,@NotBlank String description,@NotNull @Future OffsetDateTime deadline,@Min(1950) @Max(2200) int minGraduationYear,@NotEmpty List<@NotNull UUID> collegeIds){}
+ record Company(@NotBlank String name,@NotBlank String website,@Email @NotBlank String contactEmail,@Size(max=100) String industry,@Size(max=200) String headquarters,@Size(max=100) String contactPerson,@Size(max=30) String contactPhone){Company(String name,String website,String email){this(name,website,email,null,null,null,null);}}
+ record Drive(@NotNull UUID companyId,@NotBlank String title,@NotBlank String description,@NotNull @Future OffsetDateTime deadline,@Min(1950) @Max(2200) int minGraduationYear,@NotEmpty List<@NotNull UUID> collegeIds,@Size(max=60) String jobType,@Size(max=150) String location,@Min(1) Integer vacancies,@DecimalMin("0") BigDecimal salaryMin,@DecimalMin("0") BigDecimal salaryMax,@Size(max=30) List<@NotBlank @Size(max=100) String> requiredSkills){}
  @GetMapping("/companies") List<Map<String,Object>> companies(Authentication a){access.require(a,"SUPER_ADMIN");return db.queryForList("select * from placement.companies order by name");}
  @PostMapping("/companies") @Transactional Map<String,Object> company(Authentication a,@Valid @RequestBody Company c){
   access.require(a,"SUPER_ADMIN");
-  UUID id=db.queryForObject("insert into placement.companies(name,website,contact_email) values (?,?,?) returning id",UUID.class,c.name(),c.website(),c.contactEmail());audit(a,"COMPANY_CREATED",id);return Map.of("id",id);
+  UUID id=db.queryForObject("insert into placement.companies(name,website,contact_email,industry,headquarters,contact_person,contact_phone) values (?,?,?,?,?,?,?) returning id",UUID.class,c.name(),c.website(),c.contactEmail(),c.industry(),c.headquarters(),c.contactPerson(),c.contactPhone());audit(a,"COMPANY_CREATED",id);return Map.of("id",id);
  }
  @PostMapping("/drives") @Transactional Map<String,Object> drive(Authentication a,@Valid @RequestBody Drive d){
   access.require(a,"SUPER_ADMIN");
-  UUID id=db.queryForObject("insert into placement.drives(company_id,title,description,deadline,min_graduation_year) values (?,?,?,?,?) returning id",UUID.class,d.companyId(),d.title(),d.description(),d.deadline(),d.minGraduationYear());
+  if(d.salaryMin()!=null&&d.salaryMax()!=null&&d.salaryMax().compareTo(d.salaryMin())<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Maximum salary must not be below minimum");
+  List<String> skills=d.requiredSkills()==null?List.of():d.requiredSkills().stream().map(x->x.strip().toLowerCase(Locale.ROOT)).distinct().toList();
+  UUID id=db.queryForObject("insert into placement.drives(company_id,title,description,deadline,min_graduation_year,job_type,location,vacancies,salary_min,salary_max,required_skills) values (?,?,?,?,?,?,?,?,?,?,coalesce(string_to_array(nullif(?,''),','),'{}'::text[])) returning id",UUID.class,d.companyId(),d.title(),d.description(),d.deadline(),d.minGraduationYear(),d.jobType(),d.location(),d.vacancies(),d.salaryMin(),d.salaryMax(),String.join(",",skills));
   for(UUID college:new HashSet<>(d.collegeIds()))db.update("insert into placement.drive_colleges values (?,?)",id,college);
   audit(a,"DRIVE_CREATED",id);return Map.of("id",id);
  }
  @GetMapping("/colleges/{id}/drives") List<Map<String,Object>> drives(Authentication a,@PathVariable UUID id){
   access.college(a,id,"COLLEGE_ADMIN","TPO","STUDENT");
-  return db.queryForList("select d.*, c.name as company from placement.drives d join placement.companies c on c.id=d.company_id join placement.drive_colleges dc on dc.drive_id=d.id where dc.college_id=? order by d.deadline",id);
+  return db.queryForList("select d.id,d.company_id,d.title,d.description,d.deadline,d.min_graduation_year,d.job_type,d.location,d.vacancies,d.salary_min,d.salary_max,array_to_string(d.required_skills,', ') as required_skills,c.name as company from placement.drives d join placement.companies c on c.id=d.company_id join placement.drive_colleges dc on dc.drive_id=d.id where dc.college_id=? order by d.deadline",id);
  }
  @PostMapping("/colleges/{id}/drives/{drive}/apply") @Transactional Map<String,Object> apply(Authentication a,@PathVariable UUID id,@PathVariable UUID drive){
   access.require(a,"STUDENT");access.college(a,id,"STUDENT");

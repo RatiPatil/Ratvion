@@ -6,11 +6,14 @@ const {execFileSync}=require('node:child_process');
  const browser=await chromium.launch({headless:true,executablePath:executablePath||undefined,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:900}});
+  page.on('pageerror',e=>console.error('Browser error:',e.message));
+  page.on('requestfailed',r=>console.error('Request failed:',r.url(),r.failure()?.errorText));
+  page.on('console',m=>{if(m.type()==='error')console.error('Console:',m.text())});
   const base='http://localhost:3001';
   await page.goto(base);
   await page.getByText('LOCAL DEVELOPMENT PREVIEW',{exact:false}).waitFor();
   await page.getByRole('link',{name:'Open admin workspace'}).click();
-  await page.getByRole('heading',{name:'Workspace overview'}).waitFor({timeout:30000});
+  await page.getByRole('heading',{name:'Workspace overview'}).waitFor({timeout:30000}).catch(async e=>{console.error('Page:',page.url(),(await page.locator('body').innerText()).slice(0,1500));throw e;});
   await page.getByText('Local preview · Synthetic data').waitFor();
   await page.getByRole('button',{name:'Colleges',exact:true}).click();
   await page.getByRole('heading',{name:'Register college'}).waitFor();
@@ -23,7 +26,7 @@ const {execFileSync}=require('node:child_process');
   console.log('PASS browser registration persisted in API table');
   for(const route of ['college','placement','department','faculty','problems','company','recruiter','student','support']){
    await page.goto(base+'/'+route);
-   await page.getByRole('heading',{name:'Workspace overview'}).waitFor({timeout:30000});
+   await page.getByRole('heading',{name:'Workspace overview'}).waitFor({timeout:30000}).catch(async e=>{console.error('Page:',page.url(),(await page.locator('body').innerText()).slice(0,1500));throw e;});
    console.log('PASS browser workspace '+route);
   }
   await page.goto(base+'/student');
