@@ -41,14 +41,26 @@ services:
       DATABASE_PASSWORD: ${DEMO_APP_PASSWORD:?Set DEMO_APP_PASSWORD}
       FLYWAY_USER: ratvion_demo_owner
       FLYWAY_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}
-      RATVION_JUDGE_URL: ${DEMO_JUDGE_URL:-}
+      RATVION_JUDGE_URL: ${DEMO_JUDGE_URL:-http://runner:2358}
+      RATVION_JUDGE_MODE: ${DEMO_JUDGE_MODE:-local-js}
       RATVION_JUDGE_TOKEN: ${DEMO_JUDGE_TOKEN:-}
       RATVION_AI_URL: ${DEMO_AI_URL:-}
       RATVION_AI_TOKEN: ${DEMO_AI_TOKEN:-}
     depends_on:
       postgres-init:
         condition: service_completed_successfully
+    networks: [default, execution]
     ports: ["127.0.0.1:8082:8081"]
+  runner:
+    build: ./runner
+    networks: [execution]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 64
+    restart: unless-stopped
   frontend:
     build:
       context: ./frontend
@@ -58,3 +70,7 @@ services:
     ports: ["127.0.0.1:3001:3000"]
 volumes:
   demo_data:
+
+networks:
+  execution:
+    internal: true

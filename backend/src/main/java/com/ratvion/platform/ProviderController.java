@@ -7,5 +7,5 @@ import org.springframework.web.bind.annotation.*;
 class ProviderController {
  final JudgeWorker judge;final String aiUrl,aiToken;
  ProviderController(JudgeWorker judge,@Value("${ratvion.ai.url:}") String aiUrl,@Value("${ratvion.ai.token:}") String aiToken){this.judge=judge;this.aiUrl=aiUrl;this.aiToken=aiToken;}
- @GetMapping Map<String,Boolean> providers(){return Map.of("judgeConfigured",judge.configured(),"aiConfigured",!aiUrl.isBlank()&&!aiToken.isBlank());}
+ @GetMapping Map<String,Object> providers(){return Map.of("judgeConfigured",judge.configured(),"judgeMode",judge.mode(),"supportedLanguages",judge.languages(),"aiConfigured",!aiUrl.isBlank()&&!aiToken.isBlank());}
 }

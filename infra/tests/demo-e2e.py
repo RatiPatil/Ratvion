@@ -1,5 +1,5 @@
 """Real HTTP smoke and CRUD tests against disposable synthetic Docker environment."""
-import json, urllib.request, urllib.error, uuid, datetime
+import json, urllib.request, urllib.error, uuid, datetime, time
 BASE="http://localhost:8082/api"
 def req(role, path, body=None, method=None, expected=None):
     h={"X-Ratvion-Demo-Role":role,"Content-Type":"application/json"} if role else {}
@@ -77,7 +77,7 @@ assert req("STUDENT",P+"/talent/profile")["headline"]=="CI developer"
 req("STUDENT",P+"/talent/certifications",{"name":"CI certificate","issuer":"Synthetic","issuedOn":datetime.date.today().isoformat()})
 assert req("STUDENT",P+"/talent/certifications")
 assert req("STUDENT",P+"/talent/matches")
-assert req("STUDENT","/providers")["judgeConfigured"] is False
+assert req("STUDENT","/providers")["supportedLanguages"] == [63]
 print("PASS talent passport, profile, certificates and matching")
 exam="12000000-0000-0000-0000-000000000001"
 attempt=req("STUDENT",P+"/exams/"+exam+"/start",{})
@@ -95,6 +95,35 @@ req("STUDENT","/contests/"+contest+"/register",{"displayName":"CI Student"})
 assert req("STUDENT","/contests/"+contest+"/problems")
 assert req("STUDENT","/contests/"+contest+"/leaderboard")
 print("PASS coding problem publication and contest registration")
+pid="11000000-0000-0000-0000-000000000001"
+base="/arena/problems/"+pid
+assert req("STUDENT","/arena/problems?q=Sum")["total"]>=1
+assert len(req("STUDENT",base)["examples"])==1
+req("STUDENT",base+"/editorial",expected={403})
+req("STUDENT",base+"/bookmark",{"saved":True})
+assert req("STUDENT","/arena/problems?bookmarked=true")["total"]==1
+source="const [a,b]=stdin.trim().split(/\\s+/).map(Number); print(a+b);"
+req("STUDENT",base+"/drafts",{"languageId":63,"source":source})
+assert req("STUDENT",base+"/drafts")[0]["source"]==source
+def poll(path):
+    for _ in range(60):
+        r=req("STUDENT",path)
+        if r["status"] not in ("QUEUED","RUNNING"):return r
+        time.sleep(1)
+    raise AssertionError("Execution timed out: "+path)
+run=req("STUDENT","/arena/runs",{"problemId":pid,"languageId":63,"source":source,"stdin":"12 7"})["id"]
+assert poll("/arena/runs/"+run)["stdout"].strip()=="19"
+req("PROBLEM_SETTER","/arena/runs/"+run,expected={403})
+sub=req("STUDENT","/coding/submissions",{"problemId":pid,"languageId":63,"source":source})["id"]
+r=poll("/arena/submissions/"+sub)
+assert r["status"]=="ACCEPTED" and r["passed"]==r["total"]==2 and len(r["cases"])==2,r
+assert all("stdin" not in c for c in r["cases"])
+wrong=req("STUDENT","/coding/submissions",{"problemId":pid,"languageId":63,"source":"print(0)"})["id"]
+assert poll("/arena/submissions/"+wrong)["status"]=="WRONG_ANSWER"
+assert req("STUDENT","/arena/stats")["solved"]>=1
+assert req("STUDENT",base+"/editorial")["editorial"]
+print("PASS real sandbox execution, hidden tests, verdicts, draft, bookmarks, progress and editorial")
+
 ticket=req("STUDENT","/support/tickets",{"title":"CI request","description":"Synthetic ticket"})["id"]
 req("SUPPORT_ADMIN","/support/tickets/"+ticket+"/messages",{"body":"CI reply"})
 req("SUPPORT_ADMIN","/support/tickets/"+ticket+"/resolve",{})

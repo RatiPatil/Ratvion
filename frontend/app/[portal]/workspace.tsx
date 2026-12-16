@@ -3,6 +3,7 @@ import Keycloak from 'keycloak-js';
 import {useEffect,useState,useRef,FormEvent} from 'react';
 import Link from 'next/link';
 import Learning from './learning';
+import Arena from './arena';
 import Scopes from './scopes';
 import Operations from './operations';
 import {Semesters,RecruitmentDetails} from './details';
@@ -37,7 +38,8 @@ export default function Workspace({role,name,description}:{role:string,name:stri
  {section==='semesters'&&<Semesters college={college} role={role} api={api}/>}
  {['billing','notifications','documents','projects'].includes(section)&&<Operations key={section+college} section={section} college={college} role={role} api={api} transfer={transfer}/>}
  {['structure','companyScope'].includes(section)&&<Scopes key={section+college} section={section} role={role} college={college} api={api}/>}
- {['coding','contests','exams','career','support','ai'].includes(section)&&<Learning key={section+college} section={section} role={role} college={college} api={api}/>}
+ {section==='coding'&&student&&<Arena api={api}/>}
+ {['coding','contests','exams','career','support','ai'].includes(section)&&!(section==='coding'&&student)&&<Learning key={section+college} section={section} role={role} college={college} api={api}/>}
  {section==='overview'&&<><section className="overview-intro"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Welcome back, {name}</h2><p>{description}. Start with a quick action below.</p></div><span className="overview-emblem" aria-hidden="true">R</span></section><section className="panel overview-metrics"><div className="module-header"><h2>Workspace activity</h2><span className="muted">Live records</span></div><div className="metrics">{Object.entries(metrics).map(([label,value])=><article className="metric" key={label}><small>{label}</small><strong>{value}</strong></article>)}</div></section><section className="panel"><div className="module-header"><h2>Quick actions</h2></div><div className="quick-action-grid">{navigation.filter(([key])=>key!=='overview').slice(0,6).map(([key,label])=><button key={key} onClick={()=>navigate(key)}><span className="nav-icon">{iconMap[key]}</span><span>{label}</span><span aria-hidden="true">→</span></button>)}</div></section></>}
  {section==='audit'&&<Table rows={rows}/>}
  {section==='colleges'&&<><section className="panel"><h2>Register college</h2><form onSubmit={e=>submit(e,'/colleges')}>{field('name','College name')}{field('code','College code')}{field('city','City')}<label>University<input name="university"/></label><label>Address<input name="address"/></label><label>Website<input name="website" type="url"/></label><label>Contact email<input name="contactEmail" type="email"/></label><button>Register</button></form></section><Table rows={colleges}/></>}
