@@ -133,7 +133,7 @@ export default function App(){
  {error&&<ErrorText error={error}/>}{notice&&<p role="status">{notice}</p>}
  <button disabled={busy} className="primary">{busy?'Please wait…':signup?'Create account':forgot?notice?'Send another link':'Send reset link':reset?'Reset password':'Sign in'}</button></form>
  <p>{mode==='login'?'New to Codevia? ':signup?'Already registered? ':''}<button disabled={busy} className="text-button" onClick={()=>open(mode==='login'?'signup':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></section></main>;
- if(me.role==='STUDENT'&&!me.onboarding_complete)return <main className="auth"><Logo/><section className="auth-card onboarding"><ProfileForm me={me} onSaved={r=>{setMe(r);setPage('Profile')}} onboarding/><button className="text-button" onClick={logout}>Sign out</button></section></main>;
+ if(me.role==='STUDENT'&&!me.onboarding_complete)return <main className="auth"><Logo/><section className="auth-card onboarding studentCard"><ProfileForm me={me} onSaved={r=>{setMe(r);setPage('Profile')}} onboarding/><button className="text-button" onClick={logout}>Sign out</button></section></main>;
  const admin=me.role==='SUPER_ADMIN';
  return <div className="shell-new"><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{(admin?['Dashboard','Coding','Students']:['Dashboard','Coding','Profile']).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{n==='Coding'?'Coding practice':n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>
  <main key={page} className={'main '+(page==='Coding'?'coding-main':'')}>{error&&<ErrorText error={error}/>}
@@ -147,34 +147,111 @@ const sections=[
  [['experience','Coding experience'],['skills','Skills'],['goal','Learning goal'],['weekly','Weekly target (problems)']],
  [['github','GitHub URL'],['portfolio','Portfolio URL']]
 ];
-const titles=['About you','Education','Coding goals','Your work','Review profile'];
+const titles=['About you','Location','Education','Coding goals','Your work','Review profile'];
+const prompts=['Confirm your contact details.','Choose the post office that serves your area.','Tell us about your current course.','Choose your skills and a realistic weekly target.','These fields are optional. You can add them later.','Check each section before saving.'];
 function ProfileForm({me,onSaved,onboarding=false}:{me:R,onSaved:(r:R)=>void,onboarding?:boolean}){
+ const {data:options,error:optionsError,reload}=useData('/setup/options');
  const draft=me.setup_draft?JSON.parse(me.setup_draft):{};
- const [step,move]=useState<number>(Number.isInteger(draft.step)&&draft.step>=0&&draft.step<=4?draft.step:0);
- const [values,set]=useState<R>(()=>Object.fromEntries(sections.flat().map(([k])=>[k,String(draft.values?.[k]??me[k==='graduationYear'?'graduation_year':k]??'')])));
- const [error,fail]=useState(''),[saved,done]=useState(false),[busy,wait]=useState(false);
+ const [step,move]=useState<number>(draft.version===2&&Number.isInteger(draft.step)&&draft.step>=0&&draft.step<=5?draft.step:0);
+ const [v,set]=useState<R>(()=>({...me,graduationYear:me.graduation_year,enrollmentYear:me.enrollment_year,localityType:me.locality_type, ...draft.values,
+  skills:Array.isArray(draft.values?.skills)?draft.values.skills:(draft.values?.skills||me.skills||'').split(', ').filter(Boolean),
+  interests:draft.values?.interests||(me.interests||'').split(', ').filter(Boolean),setup_draft:undefined,id:undefined,email:undefined,role:undefined,onboarding_complete:undefined}));
+ const [offices,list]=useState<R[]>([]),[lookup,status]=useState(''),[error,fail]=useState(''),[busy,wait]=useState(false),[confirmed,confirm]=useState(false),[saved,done]=useState(false),[editing,edit]=useState(onboarding),[retry,again]=useState(0);
+ useEffect(()=>{
+  if(step!==1||!editing)return;
+  list([]);status('');
+  if(!/^[1-9][0-9]{5}$/.test(v.pin||''))return;
+  let valid=true;status('Looking up PIN…');
+  const timer=setTimeout(()=>api('/setup/postal/'+v.pin).then(rows=>{
+   if(!valid)return;list(rows);status(rows.length?'':'No matching post office. Check your PIN.');
+   if(rows.length===1&&!v.office)chooseOffice(rows[0])
+  }).catch(()=>{if(valid)status('Lookup unavailable. Retry below.')}),250);
+  return()=>{valid=false;clearTimeout(timer)}
+ },[v.pin,step,editing,retry]);
+ useEffect(()=>{if(editing){document.querySelector('.studentSetup')?.scrollIntoView({block:'start'});}},[step,editing]);
+ useEffect(()=>{
+  if(!options)return;
+  set(old=>{
+   const patch:R={};
+   for(const key of ['course','specialty'])if(old[key]&&!options.lists[key].includes(old[key])){patch[key+'Other']=old[key];patch[key]='Other'}
+   for(const key of ['goal','experience'])if(!options.lists[key].includes(old[key]))patch[key]='';
+   patch.skills=old.skills.filter((x:string)=>options.lists.skills.includes(x));
+   return {...old,...patch}
+  })
+ },[options]);
+ function patch(x:R){set(old=>({...old,...x}));fail('');confirm(false);done(false)}
+ function chooseOffice(o:R){patch({...o,city:o.office.replace(/\s+[BHS]\.?O\.?.*$/i,'').trim()})}
+ function go(n:number){move(n);fail('');confirm(false);edit(true)}
+ if(!options)return optionsError?<button className="secondary" onClick={reload}>Retry loading form</button>:<p>Loading profile…</p>;
+ const year=options.year,lists=options.lists;
+ const range=(a:number,b:number)=>Array.from({length:Math.max(0,b-a+1)},(_,i)=>String(a+i));
+ const groups=[
+  [['name','Full name'],['mobile','Mobile number']],
+  [['pin','PIN code'],['office','Post office'],['taluk','Taluk'],['district','District'],['state','State'],['localityType','Area type'],['city','City or village']],
+  [['college','College'],['university','University / board'],['course','Course'],['specialty','Specialisation'],['enrollmentYear','Admission year'],['graduationYear','Graduation year'],['semester','Semester']],
+  [['experience','Coding experience'],['goal','Learning goal'],['skills','Skills'],['interests','Interests'],['weekly','Weekly target']],
+  [['bio','About me'],['github','GitHub URL'],['portfolio','Portfolio URL']]
+ ];
+ function input(k:string,label:string,props:R={}){
+  return <label>{label}<input required maxLength={100} {...props} value={v[k]??''} onChange={e=>patch({[k]:e.target.value})}/></label>
+ }
+ function select(k:string,label:string,items:string[]=lists[k]){
+  return <label>{label}<select required value={v[k]??''} onChange={e=>patch({[k]:e.target.value,...(k==='enrollmentYear'?{graduationYear:'',semester:''}:k==='graduationYear'?{semester:''}:{})})}><option value="">Select</option>{items.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
+ }
+ function checks(k:string,label:string){
+  return <fieldset className="pick"><legend>{label} · Select one or more</legend>{lists[k].map((x:string)=><label key={x}><input type="checkbox" checked={v[k].includes(x)} onChange={e=>patch({[k]:!e.target.checked?v[k].filter((a:string)=>a!==x):x==='New to coding'?[x]:[...v[k].filter((a:string)=>a!=='New to coding'),x]})}/>{x}</label>)}</fieldset>
+ }
  async function submit(e:FormEvent<HTMLFormElement>){
- e.preventDefault();wait(true);fail('');done(false);
- try{
- if(onboarding&&step<4){await api('/setup',{values,step:step+1});move(step+1);return}
- onSaved(await api('/profile',{...values,graduationYear:Number(values.graduationYear),weekly:Number(values.weekly)||null}));done(true)
- }catch(e){fail(String(e))}finally{wait(false)}}
- return <form onSubmit={submit} className="cvForm">
- {onboarding&&<div className="stepTrack">{titles.map((title,index)=><span key={title} aria-current={index===step?'step':undefined} className={index<=step?'reached':''}><b>{index<step?'✓':index+1}</b>{title}</span>)}</div>}
- {onboarding&&<><small className="eyebrow">Step {step+1} of 5</small><progress value={step+1} max={5}/><h1>{titles[step]}</h1></>}
- <div key={step} className="stage">{sections.map((group,i)=>onboarding&&step!==4&&step!==i?null:<fieldset key={i}>
- {(!onboarding||step===4)&&<legend>{titles[i]}</legend>}
- {i===3&&step!==4&&<small>Optional · Use https links</small>}
- {group.map(([k,label])=>{
- const year=k==='graduationYear',count=k==='weekly',url=i===3;
- const props={name:k,value:values[k],required:!url&&!['bio','specialty','city'].includes(k)&&(onboarding||['name','college','course','graduationYear'].includes(k)),onChange:(e:any)=>{set({...values,[k]:e.target.value});done(false)}};
- return step===4?<div className="review" key={k}><small>{label}</small>{values[k]||'—'}</div>:<label key={k}>{label}{props.required?' *':''}
- {k==='experience'?<select {...props}><option value="">Select level</option>{['Beginner','Intermediate','Advanced'].map(x=><option key={x}>{x}</option>)}</select>:k==='bio'?<textarea {...props} rows={3} maxLength={1000}/>:<input {...props} type={url?'url':year||count?'number':'text'} min={year?2000:count?1:undefined} max={year?2100:count?50:undefined} pattern={url?'https://.+':year||count?undefined:'.*\\S.*'} maxLength={url?300:k==='skills'?500:100} placeholder={url?'https://':k==='goal'?'Prepare for Java interviews':k==='skills'?'Java, SQL, arrays':count?'1 to 50':''}/>}</label>
- })}
- {step===4&&<button type="button" className="text-button" onClick={()=>move(i)}>Edit {titles[i]}</button>}
- </fieldset>)}</div>
- {error&&<ErrorText error={error}/>}{saved&&<small role="status">Profile saved.</small>}
- <div className="wizardActions">{onboarding&&step>0&&<button type="button" disabled={busy} className="secondary" onClick={()=>move(step-1)}>Back</button>}<button className="primary" disabled={busy}>{busy?'Saving…':onboarding?step===4?'Finish setup':'Continue':'Save profile'}</button></div></form>
+  e.preventDefault();if(busy)return;wait(true);fail('');
+  try{
+   if(step<5){
+    if(onboarding)await api('/setup',{version:2,step:step+1,values:v});
+    go(step+1);
+   }else{
+    const result=await api('/setup/finish',{values:v,confirmed});
+    onSaved(result);edit(false);done(true);confirm(false)
+   }
+  }catch(err){fail(err instanceof Error?err.message:'Unable to save. Please retry.')}finally{wait(false)}
+ }
+ const summary=<div className="summaryGrid">{groups.map((group,i)=><section key={i}><h3>{titles[i]}<button className="text-button" type="button" onClick={()=>go(i)}>Edit</button></h3>
+ {group.map(([k,label])=>{const value=v[k]==='Other'?v[k+'Other']:Array.isArray(v[k])?v[k].join(', '):v[k];return value?<div key={k}><small>{label}</small><span>{value}</span></div>:null})}</section>)}</div>;
+ if(!editing)return <>{saved&&<p role="status">Profile saved.</p>}{summary}</>;
+ return <form className="studentSetup" onSubmit={submit}>
+ <div className="setupTop"><small>Step {step+1} of 6</small><small>{onboarding&&step>0?'Previous step saved':'Student profile'}</small></div>
+ <div className="segments">{titles.map((t,i)=><i key={t} className={i<=step?'filled':''}/>)}</div>
+ <div className="setupStep" key={step}><h2>{titles[step]}</h2><p>{prompts[step]}</p>
+ <div className="setupFields">
+ {step===0&&<>
+ {input('name','Full name',{autoComplete:'name',minLength:2})}
+ <label>Email<input type="email" readOnly value={me.email}/></label>
+ {input('mobile','Mobile number (+91)',{type:'tel',autoComplete:'tel-national',pattern:'[6-9][0-9]{9}',maxLength:10,placeholder:'10 digits',inputMode:'numeric'})}
+ </>}
+ {step===1&&<>
+ <label>PIN code<input autoComplete="postal-code" inputMode="numeric" required pattern="[1-9][0-9]{5}" maxLength={6} value={v.pin||''} onChange={e=>patch({pin:e.target.value.replace(/[^0-9]/g,''),office:'',taluk:'',district:'',state:'',city:''})}/></label>
+ {lookup&&<p role="status">{lookup} {lookup.startsWith('Lookup unavailable')&&<button type="button" className="text-button" onClick={()=>again(retry+1)}>Retry</button>}</p>}
+ {offices.length>0&&<><label>Post office<select required value={offices.findIndex(o=>o.office===v.office&&o.district===v.district&&o.taluk===v.taluk)<0?'':String(offices.findIndex(o=>o.office===v.office&&o.district===v.district&&o.taluk===v.taluk))} onChange={e=>chooseOffice(offices[Number(e.target.value)])}><option value="" disabled>Choose your post office</option>{offices.map((o,i)=><option key={i} value={i}>{o.office} · {o.taluk||o.district}</option>)}</select></label>
+ {v.office&&<><div className="postalInfo">{[v.taluk,v.district,v.state].filter(Boolean).join(' · ')}</div>
+ {select('localityType','Area type')}{input('city','City or village',{autoComplete:'address-level2'})}<small>Check the suggested locality and correct it if needed.</small></>}</>}
+ </>}
+ {step===2&&<>
+ {input('college','College',{maxLength:160,autoComplete:'organization'})}
+ {input('university','University / board',{maxLength:160})}
+ {select('course','Course')}{v.course==='Other'&&input('courseOther','Course name')}
+ {select('specialty','Specialisation')}{v.specialty==='Other'&&input('specialtyOther','Specialisation name')}
+ {select('enrollmentYear','Admission year',range(year-12,year).reverse())}
+ {select('graduationYear','Graduation year',v.enrollmentYear?range(+v.enrollmentYear+1,+v.enrollmentYear+6):[])}
+ {select('semester','Semester',range(1,Math.min(12,(v.graduationYear-v.enrollmentYear)*2)||0))}
+ </>}
+ {step===3&&<>{select('experience','Coding experience')}{select('goal','Learning goal')}{checks('skills','Skills')}{checks('interests','Interests')}{select('weekly','Weekly target (problems)',range(1,50))}</>}
+ {step===4&&<><label>About me<textarea rows={3} maxLength={1000} value={v.bio||''} onChange={e=>patch({bio:e.target.value})}/></label>
+ {input('github','GitHub URL',{type:'url',required:false,maxLength:300,placeholder:'https://github.com/username'})}
+ {input('portfolio','Portfolio URL',{type:'url',required:false,maxLength:300,placeholder:'https://'})}</>}
+ {step===5&&<>{summary}<label className="verify"><input type="checkbox" required checked={confirmed} onChange={e=>confirm(e.target.checked)}/>I confirm that these details are accurate.</label></>}
+ </div></div>
+ {error&&<ErrorText error={error}/>}
+ <div className="wizardActions">{step>0&&<button type="button" className="secondary" disabled={busy} onClick={()=>go(step-1)}>Back</button>}
+ <button type="submit" className="primary" disabled={busy||(step===1&&!offices.length)}>{busy?'Saving…':step===5?onboarding?'Finish setup':'Save profile':'Continue'}</button></div>
+ </form>
 }
 function useData(path:string){const [data,setData]=useState<any>(null),[error,setError]=useState('');async function reload(){try{setData(await api(path));setError('');}catch(e){setError(String(e));}}useEffect(()=>{let active=true;api(path).then(x=>{if(active)setData(x)}).catch(e=>{if(active)setError(String(e))});return()=>{active=false}},[path]);return {data,error,reload}}
 function Dashboard({me,go}:{me:R,go:(n:string)=>void}){

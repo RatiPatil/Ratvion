@@ -87,11 +87,51 @@ class SimpleController {
   });
   return Map.of("ok",true);
  }
+ private User learner(HttpServletRequest req){
+  User u=user(req);
+  if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");
+  return u;
+ }
+ @GetMapping("/setup/options") Map<String,Object> setupOptions(HttpServletRequest req){
+  learner(req);return Map.of("lists",StudentSetup.options,"year",StudentSetup.year());
+ }
+ @GetMapping("/setup/postal/{pin}") List<StudentSetup.Office> postal(@PathVariable String pin,HttpServletRequest req){
+  learner(req);return StudentSetup.offices(pin);
+ }
  @PostMapping("/setup") Map<String,Object> setup(@RequestBody JsonNode data,HttpServletRequest req){
-  mutation(req);User u=user(req);
-  if(!data.isObject())throw fail(HttpStatus.BAD_REQUEST,"Invalid draft");
-  db.update("update app_v2.profiles set setup_draft=? where account_id=? and not onboarding_complete",str(data.toString(),12000),u.id);
+  mutation(req);User u=learner(req);
+  int step=data.path("step").asInt(-1);
+  if(step<1||step>5)throw StudentSetup.invalid("Invalid step.");
+  var form=new StudentSetup(data.path("values"));
+  form.validate(step);
+  if(step>=5)validateLinks(form);
+  if(db.update("update app_v2.profiles set setup_draft=?,updated_at=now() where account_id=? and not onboarding_complete",str(data.toString(),12000),u.id)!=1)
+   throw fail(HttpStatus.CONFLICT,"Profile already completed. Refresh this page.");
   return Map.of("ok",true);
+ }
+ private void validateLinks(StudentSetup f){
+  String github=link(f.get("github"));
+  if(!github.isEmpty()&&!github.matches("https://(www[.])?github[.]com/[a-zA-Z0-9-]{1,39}/?"))throw StudentSetup.invalid("Use a GitHub profile URL.");
+  link(f.get("portfolio"));opt(f.get("bio"),1000);
+ }
+ @PostMapping("/setup/finish") Map<String,Object> finish(@RequestBody JsonNode data,HttpServletRequest req){
+  mutation(req);User u=learner(req);
+  if(!data.path("confirmed").isBoolean()||!data.path("confirmed").booleanValue())throw StudentSetup.invalid("Confirm your details before saving.");
+  var f=new StudentSetup(data.path("values"));f.validate(5);validateLinks(f);
+  var o=f.address();
+  tx.executeWithoutResult(s->{
+   db.update("""
+    update app_v2.profiles set name=?,college=?,course=?,graduation_year=?,skills=?,bio=?,city=?,specialty=?,experience=?,goal=?,weekly=?,portfolio=?,github=?,setup_draft=null,onboarding_complete=true,updated_at=now() where account_id=?
+    """,f.get("name"),f.get("college"),f.choice("course"),Integer.valueOf(f.get("graduationYear")),f.multi("skills"),f.get("bio"),f.get("city"),f.choice("specialty"),f.get("experience"),f.get("goal"),Integer.valueOf(f.get("weekly")),f.get("portfolio"),f.get("github"),u.id);
+   db.update("""
+    insert into app_v2.student_details(account_id,mobile,pin,office,taluk,district,state,locality_type,university,enrollment_year,semester,interests)
+    values(?,?,?,?,?,?,?,?,?,?,?,string_to_array(?,', '))
+    on conflict(account_id) do update set mobile=excluded.mobile,pin=excluded.pin,office=excluded.office,taluk=excluded.taluk,
+    district=excluded.district,state=excluded.state,locality_type=excluded.locality_type,university=excluded.university,
+    enrollment_year=excluded.enrollment_year,semester=excluded.semester,interests=excluded.interests,confirmed_at=now()
+    """,u.id,f.get("mobile"),o.pin(),o.office(),o.taluk(),o.district(),o.state(),f.choice("localityType"),f.get("university"),Integer.valueOf(f.get("enrollmentYear")),Integer.valueOf(f.get("semester")),f.multi("interests"));
+  });
+  return me(req);
  }
  private String link(String value){
   String v=opt(value,300);
@@ -168,9 +208,10 @@ class SimpleController {
   cookie(res,"",0);
   return Map.of("ok",true);
  }
- @GetMapping("/me") Map<String,Object> me(HttpServletRequest req){User u=user(req);return db.queryForMap("select a.id,a.email,a.role,p.name,p.college,p.course,p.graduation_year,p.skills,p.bio,p.city,p.specialty,p.experience,p.goal,p.weekly,p.portfolio,p.github,p.setup_draft,p.onboarding_complete from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id where a.id=?",u.id);}
- @PostMapping("/profile") Map<String,Object> profile(@RequestBody Profile p,HttpServletRequest req){mutation(req);User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");if(p.graduationYear==null||p.graduationYear<2000||p.graduationYear>2100)throw fail(HttpStatus.BAD_REQUEST,"Enter graduation year");
-  db.update("update app_v2.profiles set name=?,college=?,course=?,graduation_year=?,skills=?,bio=?,city=?,specialty=?,experience=?,goal=?,weekly=?,portfolio=?,github=?,setup_draft=null,onboarding_complete=true,updated_at=now() where account_id=?",str(p.name,100),str(p.college,160),str(p.course,100),p.graduationYear,opt(p.skills,500),opt(p.bio,1000),opt(p.city,100),opt(p.specialty,120),opt(p.experience,60),opt(p.goal,150),p.weekly,link(p.portfolio),link(p.github),u.id);return me(req);}
+ @GetMapping("/me") Map<String,Object> me(HttpServletRequest req){User u=user(req);return db.queryForMap("select a.id,a.email,a.role,p.name,p.college,p.course,p.graduation_year,p.skills,p.bio,p.city,p.specialty,p.experience,p.goal,p.weekly,p.portfolio,p.github,p.setup_draft,p.onboarding_complete,d.mobile,d.pin,d.office,d.taluk,d.district,d.state,d.locality_type,d.university,d.enrollment_year,d.semester,array_to_string(d.interests,', ') interests from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id left join app_v2.student_details d on d.account_id=a.id where a.id=?",u.id);}
+ @PostMapping("/profile") Map<String,Object> profile(HttpServletRequest req){
+  mutation(req);learner(req);throw StudentSetup.invalid("Use the full student profile form.");
+ }
  @GetMapping("/catalog") List<Map<String,Object>> catalog(){return db.queryForList("select title,topic,difficulty from app_v2.problems where status='Published' order by title");}
  @GetMapping("/dashboard") Map<String,Object> dashboard(HttpServletRequest req){
   User u=student(req);

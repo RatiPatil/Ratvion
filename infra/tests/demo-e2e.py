@@ -18,7 +18,22 @@ req(s,"/signup",{"name":"Test Student","email":email,"password":"test-password-1
 assert not req(s,"/me")["onboarding_complete"]
 req(s,"/problems",expected=403)
 profile={"name":"Test Student","college":"Test College","course":"BCA","graduationYear":2028,"skills":"Java","bio":""}
-assert req(s,"/profile",profile)["onboarding_complete"]
+req(s,"/profile",profile,expected=400)
+req(s,"/setup/postal/000000",expected=400)
+office=req(s,"/setup/postal/682028")[0]
+year=req(s,"/setup/options")["year"]
+profile.update(office,city="Vennala",localityType="City",mobile="9876543210",university="Test University",
+    enrollmentYear=year-1,graduationYear=year+2,semester=3,specialty="Computer Applications",
+    experience="Beginner",skills=["Java"],interests=["Web development"],goal="Learn arrays",weekly=4)
+def finish(c,values,expected=200):
+    return req(c,"/setup/finish",{"values":values,"confirmed":True},expected)
+for bad in ({"pin":"000000"},{"district":"wrong district"},{"weekly":0},{"skills":[]},{"semester":12},{"mobile":"1234"},{"course":"Unknown"}):
+    finish(s,{**profile,**bad},400)
+req(s,"/setup/finish",{"values":profile,"confirmed":False},400)
+req(s,"/dashboard",expected=403)
+assert not req(s,"/me")["onboarding_complete"]
+assert finish(s,profile)["onboarding_complete"]
+assert req(s,"/me")["district"]==office["district"]
 req(s,"/admin",expected=403)
 req(a,"/login",{"email":"admin@ratvion.local","password":os.environ["SIMPLE_ADMIN_PASSWORD"]})
 assert req(a,"/me")["role"]=="SUPER_ADMIN"
@@ -58,7 +73,7 @@ req(s,"/problems/"+pid,expected=404)
 req(s,"/run",{"problemId":pid,"source":"print(1)"},expected=404)
 
 req(other,"/signup",{"name":"Other","email":"other-"+uuid.uuid4().hex+"@example.test","password":"test-password-123"})
-req(other,"/profile",profile)
+finish(other,profile)
 assert req(other,"/problems/"+p["id"])["draft"]==""
 assert req(other,"/dashboard")["solved"]==0
 req(a,"/admin/drives",{"company":"Test Company","title":"Java Intern","location":"Pune","type":"Internship","description":"Java development","deadline":str(datetime.date.today()+datetime.timedelta(days=30))})
