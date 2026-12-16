@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate isolated database credentials
         run: |
-          for key in DEMO_POSTGRES_PASSWORD DEMO_APP_PASSWORD SIMPLE_ADMIN_PASSWORD; do
+          for key in DEMO_POSTGRES_PASSWORD DEMO_APP_PASSWORD SIMPLE_ADMIN_PASSWORD CODEVIA_PGADMIN_PASSWORD CODEVIA_READER_PASSWORD; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"
             echo "$key=$value" >> "$GITHUB_ENV"
@@ -48,9 +48,21 @@ jobs:
           npm install --prefix /tmp/ratvion-ui --no-audit --no-fund playwright
           if ! command -v google-chrome >/dev/null; then /tmp/ratvion-ui/node_modules/.bin/playwright install --with-deps chromium; fi
           PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/demo-browser.cjs
+      - name: Test pgAdmin and read-only access
+        run: |
+          dc() { docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml "$@"; }
+          dc up -d pgadmin
+          curl --retry 50 --retry-delay 2 --retry-connrefused -fsS http://localhost:5050/misc/ping
+          dc exec -T -e PGPASSWORD="$CODEVIA_READER_PASSWORD" postgres psql -h postgres -U codevia_reader -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT count(*) FROM app_v2.registered_users;
+          SELECT count(*) FROM app_v2.profiles;
+          SELECT count(*) FROM app_v2.submissions;
+          SELECT 1 / (NOT (has_table_privilege('app_v2.accounts','SELECT') OR has_table_privilege('app_v2.profiles','UPDATE') OR has_table_privilege('app_v2.sessions','SELECT')))::int;
+          SQL
+          PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/pgadmin.cjs
       - name: Diagnostics
         if: failure()
         run: docker compose -p ratvion-demo -f compose.demo.yaml ps -a; docker compose -p ratvion-demo -f compose.demo.yaml logs --tail 100
       - name: Clean temporary CI data
         if: always()
-        run: docker compose -p ratvion-demo -f compose.demo.yaml down --volumes --remove-orphans
+        run: docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml down --volumes --remove-orphans
