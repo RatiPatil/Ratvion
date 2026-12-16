@@ -19,7 +19,7 @@ services:
         ALTER ROLE codevia_reader PASSWORD :'secret';
         GRANT CONNECT ON DATABASE ratvion_demo TO codevia_reader;
         GRANT USAGE ON SCHEMA app_v2 TO codevia_reader;
-        CREATE OR REPLACE VIEW app_v2.registered_users AS SELECT id,email,role,created_at FROM app_v2.accounts;
+        GRANT SELECT ON app_v2.login_history TO codevia_reader;
         GRANT SELECT ON app_v2.registered_users,app_v2.profiles,app_v2.problems,app_v2.drafts,app_v2.submissions TO codevia_reader;
         COMMIT;
         SQL

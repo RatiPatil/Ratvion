@@ -240,3 +240,15 @@ h1,h2,h3,.art strong,.metric strong,.ring,.cvForm legend{font-family:"Manrope Va
  .overview:not(:has(.solve-workspace)){padding-block:24px 40px;min-height:0}
  .narrow>.panel{padding:16px}.narrow .cvForm fieldset{padding:12px}.completion{width:100%}
 }
+
+.entry .accountForm{border-radius:18px;box-shadow:0 15px 48px #20233108}
+.accountForm h1{margin-bottom:7px}
+.accountForm .authHint{text-align:left;margin:0 0 24px;color:#666d80;font-size:14px}
+.passwordRow{display:grid;gap:7px;min-width:0}
+.passwordRow>div{position:relative}
+.accountForm .passwordRow input{padding-right:64px}
+.accountForm .passwordRow button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:auto;border:0;background:transparent;color:var(--accent);padding:9px;font-weight:600;font-size:13px}
+.accountForm [role=status]{background:#edf8f4;color:#225e48;padding:12px 14px;border-radius:9px}
+.accountForm form>.primary{min-height:48px;padding:12px}
+.accountForm input:focus{box-shadow:0 0 0 4px #5455de15}
+@media(max-width:480px){.entry .accountForm{padding:22px}.accountForm input{font-size:16px}}

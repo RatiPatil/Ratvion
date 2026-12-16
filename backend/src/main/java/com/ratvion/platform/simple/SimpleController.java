@@ -49,7 +49,6 @@ class SimpleController {
  private User student(HttpServletRequest req){User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");if(!Boolean.TRUE.equals(db.queryForObject("select onboarding_complete from app_v2.profiles where account_id=?",Boolean.class,u.id)))throw fail(HttpStatus.FORBIDDEN,"Complete your profile first");return u;}
  private void mutation(HttpServletRequest req){if(!"ratvion".equals(req.getHeader("X-Ratvion-Request")))throw fail(HttpStatus.FORBIDDEN,"Invalid request");}
  private void cookie(HttpServletResponse res,String token,long age){res.addHeader("Set-Cookie",ResponseCookie.from("ratvion_session",token).httpOnly(true).secure(secureCookie).sameSite("Lax").path("/").maxAge(age).build().toString());}
- private void session(UUID id,HttpServletResponse res){byte[] bytes=new byte[32];random.nextBytes(bytes);String t=HexFormat.of().formatHex(bytes);db.update("delete from app_v2.sessions where expires_at<=now()");db.update("insert into app_v2.sessions(token_hash,account_id) values (?,?)",hash(t),id);cookie(res,t,604800);}
  private synchronized void limit(String key){long now=System.currentTimeMillis();attempts.entrySet().removeIf(x->now-x.getValue()[0]>60000);if(attempts.size()>10000)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again later");long[] a=attempts.computeIfAbsent(key,k->new long[]{now,0});if(++a[1]>12)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again in one minute");}
  @org.springframework.beans.factory.annotation.Autowired
  org.springframework.mail.javamail.JavaMailSender mail;
@@ -58,28 +57,33 @@ class SimpleController {
  record Reset(String token,String password){}
  @PostMapping("/forgot") Map<String,Object> forgot(@RequestBody Sign data,HttpServletRequest req){
   mutation(req);limit("forgot:"+req.getRemoteAddr());
-  String email=str(data.email,254).toLowerCase(Locale.ROOT);
+  String email=email(data.email);
   limit("reset-email:"+hash(email));
+  tx.executeWithoutResult(status->{
+  db.update("delete from app_v2.recovery where expires_at<=now()");
   var ids=db.queryForList("select id from app_v2.accounts where email=? and role='STUDENT'",UUID.class,email);
   if(!ids.isEmpty()){
    byte[] bytes=new byte[32];random.nextBytes(bytes);
    String key=HexFormat.of().formatHex(bytes);
-   db.update("insert into app_v2.recovery values (?,?,now()+interval '15 minutes') on conflict(account_id) do update set digest=excluded.digest,expires_at=excluded.expires_at",ids.getFirst(),hash(key));
+   db.update("insert into app_v2.recovery(account_id,digest,expires_at) values (?,?,now()+interval '15 minutes') on conflict(account_id) do update set digest=excluded.digest,expires_at=excluded.expires_at,requested_at=clock_timestamp()",ids.getFirst(),hash(key));
    var msg=new org.springframework.mail.SimpleMailMessage();
    msg.setFrom(sender);msg.setTo(email);msg.setSubject("Reset your Codevia password");
    msg.setText("Open this link within 15 minutes to reset your password.\n"+origin+"/#reset="+key+"\nIgnore this email if you did not request it.");
+   event(ids.getFirst(),"RESET_REQUEST");
    mail.send(msg);
   }
+  });
   return Map.of("ok",true);
  }
  @PostMapping("/reset") Map<String,Object> reset(@RequestBody Reset data,HttpServletRequest req){
   mutation(req);limit("reset:"+req.getRemoteAddr());
-  if(data.password==null||data.password.length()<8||data.password.getBytes(StandardCharsets.UTF_8).length>72)throw fail(HttpStatus.BAD_REQUEST,"Use 8–72 bytes for your password");
+  validatePassword(data.password);
   tx.executeWithoutResult(s->{
    var ids=db.queryForList("delete from app_v2.recovery where digest=? and expires_at>now() returning account_id",UUID.class,hash(str(data.token,64)));
    if(ids.isEmpty())throw fail(HttpStatus.BAD_REQUEST,"Expired or invalid link. Request a new one.");
-   db.update("update app_v2.accounts set password_hash=? where id=?",bcrypt.encode(data.password),ids.getFirst());
+   db.update("update app_v2.accounts set password_hash=?,password_changed_at=clock_timestamp() where id=?",bcrypt.encode(data.password),ids.getFirst());
    db.update("delete from app_v2.sessions where account_id=?",ids.getFirst());
+   event(ids.getFirst(),"PASSWORD_RESET");
   });
   return Map.of("ok",true);
  }
@@ -97,19 +101,73 @@ class SimpleController {
   }
   return v;
  }
- @PostMapping("/signup") Map<String,Object> signup(@RequestBody Sign data,HttpServletRequest req,HttpServletResponse res){
-  mutation(req);limit("auth:"+req.getRemoteAddr());String email=str(data.email,254).toLowerCase(Locale.ROOT);if(!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))throw fail(HttpStatus.BAD_REQUEST,"Enter a valid email");
-  if(data.password==null||data.password.length()<8||data.password.getBytes(StandardCharsets.UTF_8).length>72)throw fail(HttpStatus.BAD_REQUEST,"Password must be 8-72 bytes");
-  String name=str(data.name,100),encoded=bcrypt.encode(data.password);
-  UUID id=tx.execute(s->{UUID newId=db.queryForObject("insert into app_v2.accounts(email,password_hash) values (?,?) returning id",UUID.class,email,encoded);db.update("insert into app_v2.profiles(account_id,name) values (?,?)",newId,name);return newId;});session(id,res);return Map.of("ok",true);
+ private final String dummyHash=bcrypt.encode(UUID.randomUUID().toString());
+ private String email(String raw){
+  String value=str(raw,254).toLowerCase(Locale.ROOT);
+  if(value.length()>254||!value.matches("^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(?:[.][a-z0-9-]+)+$"))
+   throw fail(HttpStatus.BAD_REQUEST,"Enter a valid email address.");
+  return value;
  }
- @PostMapping("/login") Map<String,Object> login(@RequestBody Sign data,HttpServletRequest req,HttpServletResponse res){
-  mutation(req);limit("auth:"+req.getRemoteAddr());String email=str(data.email,254).toLowerCase(Locale.ROOT);if(data.password==null||data.password.getBytes(StandardCharsets.UTF_8).length>72)throw fail(HttpStatus.UNAUTHORIZED,"Incorrect email or password");
-  var rows=db.queryForList("select id,password_hash from app_v2.accounts where email=?",email);
-  if(rows.isEmpty()||!bcrypt.matches(data.password,(String)rows.getFirst().get("password_hash")))throw fail(HttpStatus.UNAUTHORIZED,"Incorrect email or password");
-  session((UUID)rows.getFirst().get("id"),res);return Map.of("ok",true);
+ private void validatePassword(String password){
+  if(password==null||password.isBlank()||password.codePointCount(0,password.length())<8||password.getBytes(StandardCharsets.UTF_8).length>72)
+   throw fail(HttpStatus.BAD_REQUEST,"Use at least 8 characters and no more than 72 UTF-8 bytes.");
  }
- @PostMapping("/logout") Map<String,Object> logout(HttpServletRequest req,HttpServletResponse res){mutation(req);db.update("delete from app_v2.sessions where token_hash=?",hash(token(req)));cookie(res,"",0);return Map.of("ok",true);}
+ private void event(UUID id,String type){
+  db.update("insert into app_v2.auth_events(account_id,event_type) values (?,?)",id,type);
+ }
+ private String newSession(UUID id,String type){
+  byte[] bytes=new byte[32];random.nextBytes(bytes);
+  String value=HexFormat.of().formatHex(bytes);
+  db.update("delete from app_v2.sessions where expires_at<=now()");
+  db.update("insert into app_v2.sessions(token_hash,account_id) values (?,?)",hash(value),id);
+  db.update("update app_v2.accounts set last_login_at=clock_timestamp() where id=?",id);
+  event(id,type);
+  return value;
+ }
+ @PostMapping("/signup")
+ Map<String,Object> signup(@RequestBody Sign data,HttpServletRequest req,HttpServletResponse res){
+  mutation(req);limit("signup:"+req.getRemoteAddr());
+  String address=email(data.email),name=str(data.name,100);
+  validatePassword(data.password);
+  String encoded=bcrypt.encode(data.password);
+  String value=tx.execute(s->{
+   var ids=db.queryForList("insert into app_v2.accounts(email,password_hash) values (?,?) on conflict(email) do nothing returning id",UUID.class,address,encoded);
+   if(ids.isEmpty())throw fail(HttpStatus.CONFLICT,"Unable to create account. Try signing in or resetting your password.");
+   UUID id=ids.getFirst();
+   db.update("insert into app_v2.profiles(account_id,name) values (?,?)",id,name);
+   return newSession(id,"SIGNUP");
+  });
+  cookie(res,value,604800);
+  return Map.of("ok",true);
+ }
+ @PostMapping("/login")
+ Map<String,Object> login(@RequestBody Sign data,HttpServletRequest req,HttpServletResponse res){
+  mutation(req);String address=email(data.email);
+  limit("login:"+hash(address));limit("login-ip:"+req.getRemoteAddr());
+  var invalid=fail(HttpStatus.UNAUTHORIZED,"Incorrect email or password.");
+  if(data.password==null||data.password.getBytes(StandardCharsets.UTF_8).length>72)throw invalid;
+  var hashes=db.queryForList("select password_hash from app_v2.accounts where email=?",String.class,address);
+  String candidate=hashes.isEmpty()?dummyHash:hashes.getFirst();
+  if(!bcrypt.matches(data.password,candidate)||hashes.isEmpty())throw invalid;
+  String value=tx.execute(s->{
+   // A concurrent password change must invalidate an earlier password check.
+   var ids=db.queryForList("select id from app_v2.accounts where email=? and password_hash=? for update",UUID.class,address,candidate);
+   if(ids.isEmpty())throw invalid;
+   return newSession(ids.getFirst(),"LOGIN");
+  });
+  cookie(res,value,604800);
+  return Map.of("ok",true);
+ }
+ @PostMapping("/logout")
+ Map<String,Object> logout(HttpServletRequest req,HttpServletResponse res){
+  mutation(req);
+  tx.executeWithoutResult(s->{
+   var ids=db.queryForList("delete from app_v2.sessions where token_hash=? returning account_id",UUID.class,hash(token(req)));
+   if(!ids.isEmpty())event(ids.getFirst(),"LOGOUT");
+  });
+  cookie(res,"",0);
+  return Map.of("ok",true);
+ }
  @GetMapping("/me") Map<String,Object> me(HttpServletRequest req){User u=user(req);return db.queryForMap("select a.id,a.email,a.role,p.name,p.college,p.course,p.graduation_year,p.skills,p.bio,p.city,p.specialty,p.experience,p.goal,p.weekly,p.portfolio,p.github,p.setup_draft,p.onboarding_complete from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id where a.id=?",u.id);}
  @PostMapping("/profile") Map<String,Object> profile(@RequestBody Profile p,HttpServletRequest req){mutation(req);User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");if(p.graduationYear==null||p.graduationYear<2000||p.graduationYear>2100)throw fail(HttpStatus.BAD_REQUEST,"Enter graduation year");
   db.update("update app_v2.profiles set name=?,college=?,course=?,graduation_year=?,skills=?,bio=?,city=?,specialty=?,experience=?,goal=?,weekly=?,portfolio=?,github=?,setup_draft=null,onboarding_complete=true,updated_at=now() where account_id=?",str(p.name,100),str(p.college,160),str(p.course,100),p.graduationYear,opt(p.skills,500),opt(p.bio,1000),opt(p.city,100),opt(p.specialty,120),opt(p.experience,60),opt(p.goal,150),p.weekly,link(p.portfolio),link(p.github),u.id);return me(req);}

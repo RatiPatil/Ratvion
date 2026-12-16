@@ -87,3 +87,34 @@ print("PASS password recovery, session revocation and replay rejection")
 progress=req(s,"/dashboard")
 assert progress["this_week"]==1 and progress["recent"]
 assert req(other,"/dashboard")["this_week"]==0
+
+# Authentication regression checks use a separate, incomplete student.
+fresh=client()
+address="auth-check@example.test"
+registration={"name":"  Auth Check  ","email":" AUTH-CHECK@EXAMPLE.TEST ","password":"original-password"}
+req(fresh,"/signup",{**registration,"password":"   "*3},expected=400)
+req(fresh,"/signup",registration)
+identity=req(fresh,"/me")
+assert identity["name"]=="Auth Check" and identity["email"]==address
+assert "password_hash" not in identity and not identity["onboarding_complete"]
+req(client(),"/signup",{**registration,"email":address},expected=409)
+req(fresh,"/logout",{})
+req(fresh,"/login",{"email":address,"password":"wrong-password"},expected=401)
+req(fresh,"/me",expected=401)
+req(fresh,"/login",registration)
+assert req(fresh,"/me")["id"]==identity["id"]
+def request_link():
+    req(fresh,"/forgot",{"email":address})
+    message_id=json.load(urllib.request.urlopen(inbox+"messages"))["messages"][0]["ID"]
+    contents=json.load(urllib.request.urlopen(inbox+"message/"+message_id))
+    assert contents["To"][0]["Address"]==address
+    return re.search(r"#reset=([a-f0-9]{64})",contents["Text"])[1]
+first=request_link()
+second=request_link()
+assert first!=second
+req(fresh,"/reset",{"token":first,"password":"reset-password"},expected=400)
+req(fresh,"/reset",{"token":second,"password":"reset-password"})
+req(fresh,"/me",expected=401)
+req(fresh,"/login",registration,expected=401)
+req(fresh,"/login",{"email":address,"password":"reset-password"})
+print("PASS authentication consistency and reset replacement")

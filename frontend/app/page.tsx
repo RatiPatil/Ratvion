@@ -55,12 +55,22 @@ function Home({open}:{open:(s:string)=>void}){
  </section>
  <div className="art">{['Coding practice','Dashboard','My profile'].map((x,i)=><button key={x} onClick={()=>{sessionStorage.setItem('destination',['Coding','Dashboard','Profile'][i]);open('login')}}><small>{['01 / BUILD SKILLS','02 / TRACK PROGRESS',''][i]}</small><b>↗</b><Icon i={i||5}/><strong>{x}</strong>{!i&&<span>Build. Solve. Repeat.</span>}</button>)}</div></main><Board data={data} open={open}/></div>
 }
+function PasswordField({confirm=false,fresh=false}:{confirm?:boolean,fresh?:boolean}){
+ const [visible,show]=useState(false);
+ const id=confirm?'confirm':'password';
+ return <div className="passwordRow">
+ <label htmlFor={id}>{confirm?'Confirm password':'Password'}</label>
+ <div><input id={id} name={id} type={visible?'text':'password'} autoComplete={fresh?'new-password':'current-password'} required minLength={8} placeholder={confirm?'Repeat your password':fresh?'At least 8 characters':'Enter your password'}/>
+ <button type="button" aria-label={(visible?'Hide ':'Show ')+(confirm?'confirmation':'password')} aria-pressed={visible} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></div>
+ </div>
+}
 export default function App(){
  const [me,setMe]=useState<R|null>(null),[loading,setLoading]=useState(true),[mode,setMode]=useState('home'),[page,changePage]=useState('Dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[key,setKey]=useState(''),[notice,setNotice]=useState('');
  const signup=mode==='signup',forgot=mode==='forgot',reset=mode==='reset';
  function open(m:string){
   window.scrollTo(0,0);
   setMode(m);setError('');setNotice('');
+  if(m!=='reset')setKey('');
   if(m!=='reset')history.pushState(null,'',m==='home'?'/':'/#'+m)
  }
  function setPage(name:string){
@@ -88,7 +98,13 @@ export default function App(){
  e.preventDefault();setBusy(true);setError('');setNotice('');
  const d=fields(e);
  try{
- if(reset&&d.password!==d.confirm)throw Error('Passwords must match.');
+ if(signup&&!String(d.name).trim())throw Error('Enter your full name.');
+ if(signup||reset){
+  const password=String(d.password);
+  if(!password.trim()||Array.from(password).length<8||new TextEncoder().encode(password).length>72)throw Error('Use at least 8 characters and no more than 72 UTF-8 bytes.');
+  if(d.password!==d.confirm)throw Error('Passwords must match.');
+  delete d.confirm;
+ }
  await api('/'+mode,reset?{token:key,password:d.password}:d);
  if(forgot){setNotice('If a student account exists, check your inbox for a link valid for 15 minutes.');return}
  if(reset){setKey('');open('login');setNotice('Password changed. Sign in to continue.');return}
@@ -104,16 +120,19 @@ export default function App(){
  <h2>{forgot||reset?'Get back to':signup?'Start building':'Pick up where'}<br/><em>{forgot||reset?'your workspace.':signup?'your skills.':'you left off.'}</em></h2>
  <p>{forgot||reset?'Use your student email to recover your account.':'Practise coding, save your work and follow your weekly progress.'}</p>
  <span aria-hidden="true">✳</span></div></div>
- <section key={mode} className="auth-card"><h1>{signup?'Create an account':forgot?'Forgot password?':reset?'Set a new password':'Sign in'}</h1>
- <form onSubmit={auth}>
- {signup&&<Field label="Full name" name="name" required maxLength={100}/>}
- {!reset&&<Field label="Email" name="email" type="email" autoComplete="email" required/>}
- {!forgot&&<Field label="Password" name="password" type="password" autoComplete={signup||reset?'new-password':'current-password'} required minLength={8} placeholder="At least 8 characters"/>}
- {reset&&<Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" required/>}
- {mode==='login'&&<button type="button" className="text-button" onClick={()=>open('forgot')}>Forgot password?</button>}
+ <section key={mode} className="auth-card accountForm">
+ <h1>{signup?'Create an account':forgot?'Forgot password?':reset?'Set a new password':'Sign in'}</h1>
+ <p className="authHint">{signup?'Use an email you can access.':forgot?'Enter your student email to get a reset link.':reset?'Changing your password signs you out on all devices.':'Welcome back to Codevia.'}</p>
+ <form onSubmit={auth} aria-busy={busy}>
+ {signup&&<Field label="Full name" name="name" placeholder="Your full name" autoComplete="name" required maxLength={100}/>}
+ {!reset&&<Field label="Email" name="email" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required/>}
+ {!forgot&&<PasswordField fresh={signup||reset}/>}
+ {(signup||reset)&&<PasswordField confirm fresh/>}
+ {mode==='login'&&<button type="button" disabled={busy} className="text-button" onClick={()=>open('forgot')}>Forgot password?</button>}
+ {reset&&<button type="button" className="text-button" disabled={busy} onClick={()=>open('forgot')}>Request a new link</button>}
  {error&&<ErrorText error={error}/>}{notice&&<p role="status">{notice}</p>}
- <button disabled={busy} className="primary">{busy?'Please wait…':signup?'Create account':forgot?'Send reset link':reset?'Reset password':'Sign in'}</button></form>
- <p>{mode==='login'?'New to Codevia? ':signup?'Already registered? ':''}<button className="text-button" onClick={()=>open(mode==='login'?'signup':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></section></main>;
+ <button disabled={busy} className="primary">{busy?'Please wait…':signup?'Create account':forgot?notice?'Send another link':'Send reset link':reset?'Reset password':'Sign in'}</button></form>
+ <p>{mode==='login'?'New to Codevia? ':signup?'Already registered? ':''}<button disabled={busy} className="text-button" onClick={()=>open(mode==='login'?'signup':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></section></main>;
  if(me.role==='STUDENT'&&!me.onboarding_complete)return <main className="auth"><Logo/><section className="auth-card onboarding"><ProfileForm me={me} onSaved={r=>{setMe(r);setPage('Profile')}} onboarding/><button className="text-button" onClick={logout}>Sign out</button></section></main>;
  const admin=me.role==='SUPER_ADMIN';
  return <div className="shell-new"><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{(admin?['Dashboard','Coding','Students']:['Dashboard','Coding','Profile']).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{n==='Coding'?'Coding practice':n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>

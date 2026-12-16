@@ -38,6 +38,23 @@ jobs:
           done
       - name: Exercise actual API workflows
         run: python3 infra/tests/demo-e2e.py
+      - name: Verify authentication storage and event order in PostgreSQL
+        run: |
+          docker compose -p ratvion-demo -f compose.demo.yaml exec -T postgres psql -U ratvion_demo_owner -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE uid uuid;
+          BEGIN
+            SELECT id INTO STRICT uid FROM app_v2.accounts
+              WHERE email='auth-check@example.test' AND role='STUDENT' AND password_hash LIKE '$2%'
+              AND password_changed_at IS NOT NULL AND last_login_at>=password_changed_at;
+            IF (SELECT count(*) FROM app_v2.profiles WHERE account_id=uid)<>1
+              OR (SELECT count(*) FROM app_v2.sessions WHERE account_id=uid AND length(token_hash)=64 AND expires_at>now())<>1
+              OR EXISTS(SELECT FROM app_v2.recovery WHERE account_id=uid)
+              OR (SELECT string_agg(event_type,',' ORDER BY id) FROM app_v2.auth_events WHERE account_id=uid)
+                 IS DISTINCT FROM 'SIGNUP,LOGOUT,LOGIN,RESET_REQUEST,RESET_REQUEST,PASSWORD_RESET,LOGIN'
+            THEN RAISE EXCEPTION 'Incorrect auth state'; END IF;
+          END $$;
+          SQL
       - name: Test demo browser workspaces
         run: |
           for route in student admin; do
@@ -55,6 +72,7 @@ jobs:
           curl --retry 50 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://localhost:5050/misc/ping
           dc exec -T -e PGPASSWORD="$CODEVIA_READER_PASSWORD" postgres psql -h postgres -U codevia_reader -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
           SELECT count(*) FROM app_v2.registered_users;
+          SELECT count(*) FROM app_v2.login_history;
           SELECT count(*) FROM app_v2.profiles;
           SELECT count(*) FROM app_v2.submissions;
           SELECT 1 / (NOT (has_table_privilege('app_v2.accounts','SELECT') OR has_table_privilege('app_v2.profiles','UPDATE') OR has_table_privilege('app_v2.sessions','SELECT')))::int;
