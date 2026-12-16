@@ -42,6 +42,11 @@ jobs:
           for route in admin college placement department faculty problems company recruiter student support; do
             curl -fsS "http://localhost:3001/$route" >/dev/null
           done
+      - name: Verify actual browser navigation and registration
+        run: |
+          npm install --prefix /tmp/ratvion-ui --no-audit --no-fund playwright
+          if ! command -v google-chrome >/dev/null; then /tmp/ratvion-ui/node_modules/.bin/playwright install --with-deps chromium; fi
+          PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/demo-browser.cjs
       - name: Diagnostics
         if: failure()
         run: docker compose -p ratvion-demo -f compose.demo.yaml ps -a; docker compose -p ratvion-demo -f compose.demo.yaml logs --tail 100

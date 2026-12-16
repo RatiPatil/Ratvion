@@ -1,5 +1,5 @@
 """Real HTTP smoke and CRUD tests against disposable synthetic Docker environment."""
-import json, urllib.request, urllib.error, uuid
+import json, urllib.request, urllib.error, uuid, datetime
 BASE="http://localhost:8082/api"
 def req(role, path, body=None, method=None, expected=None):
     h={"X-Ratvion-Demo-Role":role,"Content-Type":"application/json"} if role else {}
@@ -34,10 +34,22 @@ print("PASS registration and editing")
 edu=req("STUDENT",P+"/academic/me/education",{"qualification":"Diploma","institution":"Synthetic CI Institute","score":80,"scale":100})["id"]
 req("COLLEGE_ADMIN",P+"/academic/records/"+edu+"/verify",{})
 assert any(x["id"]==edu and x["verified"] for x in req("STUDENT",P+"/academic/me/education"))
-print("PASS academic verification")
+semester=req("STUDENT",P+"/semesters",{"semester":1,"name":"Semester 1","credits":20,"score":8.2,"scale":10,"backlogs":0})["id"]
+req("COLLEGE_ADMIN",P+"/semesters/"+semester+"/verify",{})
+assert any(x["id"]==semester and x["verified"] for x in req("STUDENT",P+"/semesters"))
+print("PASS academic and semester verification")
 drive="f0000000-0000-0000-0000-000000000001"
 application=req("STUDENT",P+"/drives/"+drive+"/apply",{})["id"]
-for status in ["SHORTLISTED","INTERVIEW","OFFERED"]:req("TPO",P+"/applications/"+application+"/transition",{"status":status})
+for status in ["SHORTLISTED","INTERVIEW"]:req("TPO",P+"/applications/"+application+"/transition",{"status":status})
+detail="/recruitment/applications/"+application
+scheduled=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=1)).isoformat()
+interview=req("RECRUITER",detail+"/interviews",{"roundName":"Technical","scheduledAt":scheduled,"venue":"Demo campus"})["id"]
+req("RECRUITER",detail+"/interviews/"+interview+"/result",{"status":"COMPLETED","feedback":"Synthetic feedback"})
+assert req("STUDENT",detail+"/interviews")[0]["feedback"] is None
+joining=(datetime.date.today()+datetime.timedelta(days=30)).isoformat()
+req("TPO",detail+"/offer",{"position":"Java Intern","annualCtc":120000,"joiningDate":joining,"terms":"Synthetic offer"})
+assert req("STUDENT",detail+"/offer")[0]["position"]=="Java Intern"
+req("TPO",P+"/applications/"+application+"/transition",{"status":"OFFERED"})
 req("STUDENT",P+"/applications/"+application+"/accept",{})
 assert any(x["id"]==application and x["status"]=="ACCEPTED" for x in req("STUDENT",P+"/applications"))
 assert req("STUDENT","/notifications")

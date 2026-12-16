@@ -41,9 +41,9 @@ class PlacementController {
  }
  @GetMapping("/colleges/{id}/applications") List<Map<String,Object>> applications(Authentication a,@PathVariable UUID id){
   if(access.role(a,"STUDENT")&&!access.role(a,"SUPER_ADMIN")){
-   access.college(a,id,"STUDENT");return db.queryForList("select a.* from placement.applications a join academic.students s on s.id=a.student_id where a.college_id=? and s.subject=?",id,a.getName());
+   access.college(a,id,"STUDENT");return db.queryForList("select a.*,d.title as drive_title,s.full_name from placement.applications a join academic.students s on s.id=a.student_id join placement.drives d on d.id=a.drive_id where a.college_id=? and s.subject=?",id,a.getName());
   }
-  access.college(a,id,"COLLEGE_ADMIN","TPO");return db.queryForList("select * from placement.applications where college_id=?",id);
+  access.college(a,id,"COLLEGE_ADMIN","TPO");return db.queryForList("select a.*,d.title as drive_title,s.full_name from placement.applications a join academic.students s on s.id=a.student_id join placement.drives d on d.id=a.drive_id where a.college_id=?",id);
  }
  record Transition(@NotBlank String status){}
  @PostMapping("/colleges/{id}/applications/{application}/transition") @Transactional void transition(Authentication a,@PathVariable UUID id,@PathVariable UUID application,@Valid @RequestBody Transition t){
@@ -53,6 +53,7 @@ class PlacementController {
   String current=(String)rows.getFirst().get("status");
   var allowed=Map.of("APPLIED",Set.of("SHORTLISTED","REJECTED"),"SHORTLISTED",Set.of("INTERVIEW","REJECTED"),"INTERVIEW",Set.of("OFFERED","REJECTED"));
   if(!allowed.getOrDefault(current,Set.of()).contains(t.status()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Invalid application transition");
+  if(t.status().equals("OFFERED")&&!Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from placement.offers where application_id=?)",Boolean.class,application)))throw new ResponseStatusException(HttpStatus.CONFLICT,"Create a structured offer first");
   db.update("update placement.applications set status=? where college_id=? and id=?",t.status(),id,application);
   audit(a,"APPLICATION_"+t.status(),application);
  }
