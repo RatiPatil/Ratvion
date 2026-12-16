@@ -1,3 +1,4 @@
+param([switch]$Fast)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Start Docker Desktop first." }
@@ -14,7 +15,13 @@ if (-not (Test-Path ".env.demo")) {
 if (-not (Select-String -Path ".env.demo" -Pattern "^SIMPLE_ADMIN_PASSWORD=" -Quiet)) {
     Add-Content -Encoding ascii ".env.demo" @("SIMPLE_ADMIN_EMAIL=admin@ratvion.local", "SIMPLE_ADMIN_PASSWORD=$(New-Secret)")
 }
-docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo up --build -d
+if ($Fast) {
+    Write-Host "Starting RATVION using existing images (build only if missing)..."
+    docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo up -d
+} else {
+    Write-Host "Building updated RATVION images..."
+    docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo up --build -d
+}
 if ($LASTEXITCODE -ne 0) { throw "Demo startup failed. Run docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo logs." }
 $ready=$false
 for ($i=0; $i -lt 90; $i++) {

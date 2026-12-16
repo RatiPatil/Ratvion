@@ -17,3 +17,6 @@ The local demo includes an original 15-problem catalog and an isolated JavaScrip
 
 ## RATVION Simple
 The current local application has four student modules: Dashboard, Coding, Placement and Profile. Sign up, complete onboarding, then sign in normally. A single Super Admin can manage students, problems, drives and application statuses. Run `powershell -ExecutionPolicy Bypass -File infra/start-demo.ps1` on Windows. The script generates the admin password in the ignored local `.env.demo` (email `admin@ratvion.local`). The new app uses an independent `app_v2` database schema and does not delete older records. Existing legacy services and APIs are not enabled in Simple mode. JavaScript execution is isolated; Java/Python/C/C++ execution is not available in this version. The localhost configuration is for development, not public deployment.
+
+### Quick Windows startup
+Run `run.cmd` from the repository root to start the existing Docker images without a forced rebuild. On the first startup, Compose builds missing images. Run `run.cmd update` on the development branch to pull changes and rebuild. Both commands preserve the database volume and local `.env.demo` credentials.
