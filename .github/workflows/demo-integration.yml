@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Generate isolated database credentials
         run: |
-          for key in DEMO_POSTGRES_PASSWORD DEMO_APP_PASSWORD; do
+          for key in DEMO_POSTGRES_PASSWORD DEMO_APP_PASSWORD SIMPLE_ADMIN_PASSWORD; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"
             echo "$key=$value" >> "$GITHUB_ENV"
@@ -39,7 +39,7 @@ jobs:
         run: python3 infra/tests/demo-e2e.py
       - name: Test demo browser workspaces
         run: |
-          for route in admin college placement department faculty problems company recruiter student support; do
+          for route in student admin; do
             curl -fsS "http://localhost:3001/$route" >/dev/null
           done
       - name: Verify actual browser navigation and registration

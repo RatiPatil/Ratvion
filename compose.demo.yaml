@@ -34,14 +34,16 @@ services:
   backend:
     build: ./backend
     environment:
-      SPRING_PROFILES_ACTIVE: demo
-      RATVION_DEMO_ENABLED: "true"
+      SPRING_PROFILES_ACTIVE: simple
+      RATVION_SIMPLE_ADMIN_EMAIL: ${SIMPLE_ADMIN_EMAIL:-admin@ratvion.local}
+      RATVION_SIMPLE_ADMIN_PASSWORD: ${SIMPLE_ADMIN_PASSWORD:?Set SIMPLE_ADMIN_PASSWORD}
+      RATVION_SIMPLE_RUNNER: http://runner:2358
       DATABASE_URL: jdbc:postgresql://postgres:5432/ratvion_demo
       DATABASE_USER: ratvion_app
       DATABASE_PASSWORD: ${DEMO_APP_PASSWORD:?Set DEMO_APP_PASSWORD}
       FLYWAY_USER: ratvion_demo_owner
       FLYWAY_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}
-      RATVION_JUDGE_URL: ${DEMO_JUDGE_URL:-http://runner:2358}
+      RATVION_JUDGE_URL: ""
       RATVION_JUDGE_MODE: ${DEMO_JUDGE_MODE:-local-js}
       RATVION_JUDGE_TOKEN: ${DEMO_JUDGE_TOKEN:-}
       RATVION_AI_URL: ${DEMO_AI_URL:-}

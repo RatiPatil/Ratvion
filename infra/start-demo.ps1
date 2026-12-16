@@ -3,13 +3,16 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Start Docker Desktop first." }
 docker info --format '{{.ServerVersion}}'
 if ($LASTEXITCODE -ne 0) { throw "Docker Engine is not running." }
-if (-not (Test-Path ".env.demo")) {
-    function New-Secret {
+function New-Secret {
         $bytes = New-Object byte[] 32
         $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
         try { $rng.GetBytes($bytes); return ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant() } finally { $rng.Dispose() }
     }
+if (-not (Test-Path ".env.demo")) {
     @("DEMO_POSTGRES_PASSWORD=$(New-Secret)", "DEMO_APP_PASSWORD=$(New-Secret)") | Set-Content -Encoding ascii ".env.demo"
+}
+if (-not (Select-String -Path ".env.demo" -Pattern "^SIMPLE_ADMIN_PASSWORD=" -Quiet)) {
+    Add-Content -Encoding ascii ".env.demo" @("SIMPLE_ADMIN_EMAIL=admin@ratvion.local", "SIMPLE_ADMIN_PASSWORD=$(New-Secret)")
 }
 docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo up --build -d
 if ($LASTEXITCODE -ne 0) { throw "Demo startup failed. Run docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo logs." }
@@ -23,5 +26,5 @@ for ($i=0; $i -lt 90; $i++) {
 }
 if (-not $ready) {throw "Demo backend not ready. Run docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo logs backend."}
 Write-Host "RATVION application preview: http://localhost:3001"
-Write-Host "All workspaces open directly. Synthetic data only; your secure environment and data are unchanged."
+Write-Host "Sign up as a student. Super Admin credentials are stored locally in .env.demo. Existing data is preserved."
 Start-Process "http://localhost:3001"
