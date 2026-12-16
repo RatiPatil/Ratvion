@@ -1,0 +1,27 @@
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path -Parent $PSScriptRoot)
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Start Docker Desktop first." }
+docker info --format '{{.ServerVersion}}'
+if ($LASTEXITCODE -ne 0) { throw "Docker Engine is not running." }
+if (-not (Test-Path ".env.demo")) {
+    function New-Secret {
+        $bytes = New-Object byte[] 32
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes); return ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant() } finally { $rng.Dispose() }
+    }
+    @("DEMO_POSTGRES_PASSWORD=$(New-Secret)", "DEMO_APP_PASSWORD=$(New-Secret)") | Set-Content -Encoding ascii ".env.demo"
+}
+docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo up --build -d
+if ($LASTEXITCODE -ne 0) { throw "Demo startup failed. Run docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo logs." }
+$ready=$false
+for ($i=0; $i -lt 90; $i++) {
+    try {
+        $health=Invoke-RestMethod -Uri "http://localhost:8082/actuator/health" -TimeoutSec 4
+        if ($health.status -eq "UP") {$ready=$true;break}
+    } catch {}
+    Start-Sleep -Seconds 2
+}
+if (-not $ready) {throw "Demo backend not ready. Run docker compose --env-file .env.demo -f compose.demo.yaml -p ratvion-demo logs backend."}
+Write-Host "RATVION application preview: http://localhost:3001"
+Write-Host "All workspaces open directly. Synthetic data only; your secure environment and data are unchanged."
+Start-Process "http://localhost:3001"

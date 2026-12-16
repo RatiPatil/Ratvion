@@ -11,6 +11,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.*;
 @Configuration
+@org.springframework.context.annotation.Profile("!demo")
 class Security {
  @Bean JwtDecoder decoder(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
   @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwks) {

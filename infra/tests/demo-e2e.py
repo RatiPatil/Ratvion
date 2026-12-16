@@ -1,0 +1,72 @@
+"""Real HTTP smoke and CRUD tests against disposable synthetic Docker environment."""
+import json, urllib.request, urllib.error, uuid
+BASE="http://localhost:8082/api"
+def req(role, path, body=None, method=None, expected=None):
+    h={"X-Ratvion-Demo-Role":role,"Content-Type":"application/json"} if role else {}
+    r=urllib.request.Request(BASE+path, data=None if body is None else json.dumps(body).encode(), headers=h, method=method or ("POST" if body is not None else "GET"))
+    try:
+        with urllib.request.urlopen(r,timeout=15) as res:
+            raw=res.read()
+            if expected and res.status not in expected: raise AssertionError((path,res.status,expected))
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        if expected and e.code in expected:return None
+        raise AssertionError(f"{role} {path}: HTTP {e.code} {e.read().decode()[:250]}") from e
+C="a0000000-0000-0000-0000-000000000001"
+B="a0000000-0000-0000-0000-000000000002"
+P="/colleges/"+C
+roles=["SUPER_ADMIN","COLLEGE_ADMIN","TPO","DEPARTMENT_ADMIN","FACULTY","PROBLEM_SETTER","COMPANY_ADMIN","RECRUITER","STUDENT","SUPPORT_ADMIN"]
+for role in roles:
+    assert req(role,"/me")["roles"]==[role]
+    assert isinstance(req(role,"/dashboard?role="+role+"&college="+C),dict)
+    print("PASS dashboard",role)
+req(None,"/me",expected={401,403})
+req("STUDENT","/companies",expected={403})
+req("COLLEGE_ADMIN","/colleges/"+B+"/students",expected={403})
+assert len(req("SUPER_ADMIN","/colleges"))>=2
+suffix=uuid.uuid4().hex[:8]
+college=req("SUPER_ADMIN","/colleges",{"name":"CI college "+suffix,"code":"CI-"+suffix,"city":"Pune"})["id"]
+assert any(x["id"]==college for x in req("SUPER_ADMIN","/colleges"))
+student=req("COLLEGE_ADMIN",P+"/students",{"enrollmentNo":"CI-"+suffix,"fullName":"Synthetic CI Student","email":suffix+"@example.invalid","program":"BCA","graduationYear":2028,"subject":None})["id"]
+req("COLLEGE_ADMIN",P+"/students/"+student,{"enrollmentNo":"CI-"+suffix,"fullName":"Updated CI Student","email":suffix+"@example.invalid","program":"BCA","graduationYear":2028,"subject":None},method="PATCH")
+assert any(x["id"]==student and x["full_name"]=="Updated CI Student" for x in req("COLLEGE_ADMIN",P+"/students"))
+print("PASS registration and editing")
+edu=req("STUDENT",P+"/academic/me/education",{"qualification":"Diploma","institution":"Synthetic CI Institute","score":80,"scale":100})["id"]
+req("COLLEGE_ADMIN",P+"/academic/records/"+edu+"/verify",{})
+assert any(x["id"]==edu and x["verified"] for x in req("STUDENT",P+"/academic/me/education"))
+print("PASS academic verification")
+drive="f0000000-0000-0000-0000-000000000001"
+application=req("STUDENT",P+"/drives/"+drive+"/apply",{})["id"]
+for status in ["SHORTLISTED","INTERVIEW","OFFERED"]:req("TPO",P+"/applications/"+application+"/transition",{"status":status})
+req("STUDENT",P+"/applications/"+application+"/accept",{})
+assert any(x["id"]==application and x["status"]=="ACCEPTED" for x in req("STUDENT",P+"/applications"))
+assert req("STUDENT","/notifications")
+company="e0000000-0000-0000-0000-000000000001"
+assert req("RECRUITER","/company-workspace/companies/"+company+"/drives/"+drive+"/candidates")
+print("PASS placement and notification lifecycle")
+req("STUDENT",P+"/career/skills",{"name":"spring boot","level":"BEGINNER"})
+assert any(x["name"]=="spring boot" for x in req("STUDENT",P+"/career/skills"))
+req("STUDENT",P+"/career/projects",{"title":"CI project","description":"Synthetic integration test"})
+assert req("STUDENT",P+"/career/passport")["projects"]
+print("PASS talent passport")
+exam="12000000-0000-0000-0000-000000000001"
+attempt=req("STUDENT",P+"/exams/"+exam+"/start",{})
+answers={q["id"]:("A" if "subclass" in q["prompt"] else "B") for q in attempt["questions"]}
+assert all("correct_option" not in q for q in attempt["questions"])
+assert req("STUDENT",P+"/exams/"+exam+"/submit",{"answers":answers})=={"score":2,"total":2}
+print("PASS real assessment scoring")
+problem=req("PROBLEM_SETTER","/coding/problems",{"title":"CI problem "+suffix,"statement":"Print 1","difficulty":"EASY"})["id"]
+req("PROBLEM_SETTER","/coding/problems/"+problem+"/tests",{"stdin":"","expectedOutput":"1","hidden":True})
+req("PROBLEM_SETTER","/coding/problems/"+problem+"/publish",{})
+assert any(x["id"]==problem for x in req("STUDENT","/coding/problems"))
+assert req("STUDENT","/coding/problems/"+problem+"/examples")==[]
+contest="13000000-0000-0000-0000-000000000001"
+req("STUDENT","/contests/"+contest+"/register",{"displayName":"CI Student"})
+assert req("STUDENT","/contests/"+contest+"/problems")
+assert req("STUDENT","/contests/"+contest+"/leaderboard")
+print("PASS coding problem publication and contest registration")
+ticket=req("STUDENT","/support/tickets",{"title":"CI request","description":"Synthetic ticket"})["id"]
+req("SUPPORT_ADMIN","/support/tickets/"+ticket+"/messages",{"body":"CI reply"})
+req("SUPPORT_ADMIN","/support/tickets/"+ticket+"/resolve",{})
+assert req("STUDENT","/support/tickets/"+ticket+"/messages")[0]["body"]=="CI reply"
+print("PASS ticket lifecycle")
