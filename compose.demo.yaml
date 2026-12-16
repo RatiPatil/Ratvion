@@ -1,5 +1,8 @@
 # Separate, local-only development environment with synthetic data.
 services:
+  inbox:
+    image: axllent/mailpit:v1.27.0
+    ports: ["127.0.0.1:8025:8025"]
   postgres:
     image: postgres:17
     environment:
@@ -35,6 +38,8 @@ services:
     build: ./backend
     environment:
       SPRING_PROFILES_ACTIVE: simple
+      SPRING_MAIL_HOST: inbox
+      SPRING_MAIL_PORT: 1025
       RATVION_SIMPLE_ADMIN_EMAIL: ${SIMPLE_ADMIN_EMAIL:-admin@ratvion.local}
       RATVION_SIMPLE_ADMIN_PASSWORD: ${SIMPLE_ADMIN_PASSWORD:?Set SIMPLE_ADMIN_PASSWORD}
       RATVION_SIMPLE_RUNNER: http://runner:2358

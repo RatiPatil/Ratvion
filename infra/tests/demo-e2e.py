@@ -71,3 +71,16 @@ req(s,"/logout",{});req(s,"/me",expected=401)
 req(s,"/login",{"email":email,"password":"test-password-123"})
 assert req(s,"/dashboard")["solved"]==1
 print("PASS signup, onboarding, role restrictions, real judging, private drafts, database progress, placement and login")
+import re
+req(s,"/forgot",{"email":email})
+inbox="http://localhost:8025/api/v1/"
+messages=json.load(urllib.request.urlopen(inbox+"messages"))["messages"]
+message=json.load(urllib.request.urlopen(inbox+"message/"+messages[0]["ID"]))
+assert message["To"][0]["Address"]==email
+key=re.search(r"#reset=([a-f0-9]{64})",message["Text"])[1]
+change={"token":key,"password":"replacement-password"}
+req(other,"/reset",change)
+req(s,"/me",expected=401)
+req(other,"/reset",change,expected=400)
+req(s,"/login",{"email":email,"password":change["password"]})
+print("PASS password recovery, session revocation and replay rejection")
