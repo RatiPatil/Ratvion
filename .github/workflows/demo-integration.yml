@@ -31,6 +31,7 @@ jobs:
             ready=false
             for attempt in $(seq 1 90); do
               if curl -fsS --max-time 5 "$url" >/dev/null; then ready=true; break; fi
+              if docker compose -p ratvion-demo -f compose.demo.yaml ps -a --format json backend | grep -q '"State":"exited"'; then exit 1; fi
               sleep 2
             done
             test "$ready" = true
