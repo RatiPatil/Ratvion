@@ -20,6 +20,10 @@ const {execFileSync}=require('node:child_process');
   }
  });
  await narrow('Home');
+ await p.locator('.categoryStrip button').filter({hasText:'Arrays'}).click();
+ await p.locator('.boardGrid').getByText('Campus shuttle').waitFor();
+ await p.locator('.boardTabs').getByText('Hard',{exact:true}).click();
+ await p.locator('.boardGrid').getByText('Shortest study sprint').waitFor();
  await p.locator('header').getByRole('button',{name:'Get started'}).click();
  await p.getByLabel('Full name').fill('Browser Student');
  const email='browser-'+Date.now()+'@example.test';

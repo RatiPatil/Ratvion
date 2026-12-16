@@ -13,24 +13,53 @@ function Icon({i=0}:{i?:number}){
  const paths=['M8 6L2 12l6 6m8-12 6 6-6 6M14 3l-4 18','M5 3h14v5c0 12-14 12-14 0ZM5 5H1q0 7 5 7m13-7h4q0 7-5 7M12 17v4m-5 0h10','M4 22a8 8 0 0 1 16 0M12 2a4 4 0 1 0 .01 8A4 4 0 0 0 12 2','M10 2a8 8 0 1 0 .01 16A8 8 0 0 0 10 2M16 16l6 6','M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z','M8 6V4q0-2 2-2h4q2 0 2 2v2M4 6h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM2 11q10 7 20 0M12 11v1'];
  return <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[i]}/></svg>
 }
+function Footer({go}:{go:(page:string)=>void}){
+ return <footer className="cvFooter"><Logo/><p>Made for your next move.</p>
+ <div>{['Dashboard','Profile','Coding'].map((x,i)=><button key={x} onClick={()=>go(x)}>{['Overview','Your profile','Practice library'][i]}</button>)}</div>
+ <small>© {new Date().getFullYear()} Codevia</small></footer>
+}
+function Board({data,open}:{data:R[]|null,open:(s:string)=>void}){
+ const [filter,select]=useState('All');
+ const topics=['Arrays','Strings','Math','Stack'];
+ const problems=(data||[]).filter(p=>filter==='All'||p.topic===filter||p.difficulty===filter);
+ function jump(x:string){select(x);document.getElementById('board')?.scrollIntoView({block:'start'})}
+ function start(title:string){sessionStorage.setItem('practice',title);open('login')}
+ return <>
+ <div className="categoryStrip">{topics.map((topic,i)=><button key={topic} onClick={()=>jump(topic)}><span><Icon i={[4,0,1,5][i]}/></span>{topic}<small>{data?.filter(p=>p.topic===topic).length??'–'}</small></button>)}</div>
+ <section id="board" className="browse"><small className="eyebrow">Practice library</small><h2>Find a problem</h2>
+ <div className="boardTabs">{['All','Easy','Medium','Hard',...(topics.includes(filter)?[filter]:[])].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>select(f)}>{f}</button>)}</div>
+ <div className="boardGrid">{problems.slice(0,6).map(p=><button key={p.title} onClick={()=>start(p.title)}><span className={'level '+p.difficulty.toLowerCase()}>{p.difficulty}</span><strong>{p.title}</strong><small>{p.topic} <b>↗</b></small></button>)}</div>
+ {!problems.length&&<p>{data?'No matching problems.':'Loading practice library…'}</p>}</section>
+ <section className="invite"><Icon i={2}/><div><h2>Build your coding profile</h2><p>Set a goal and keep your solutions in one place.</p></div><button className="primary" onClick={()=>open('signup')}>Create profile →</button></section>
+ <Footer go={x=>{sessionStorage.setItem('destination',x);open('login')}}/>
+ </>
+}
+function Side({page,go}:{page:string,go:(s:string)=>void}){
+ return <aside><small className="eyebrow">Your workspace</small>{['Dashboard','Profile','Coding'].map((x,i)=><button key={x} aria-current={page===x?'page':undefined} onClick={()=>go(x)}><Icon i={[4,2,0][i]}/>{['Overview','My profile','Coding practice'][i]}</button>)}</aside>
+}
+function completion(me:R){
+ const keys=sections.flat().map(([k])=>k==='graduationYear'?'graduation_year':k);
+ return Math.round(100*keys.filter(k=>me[k]).length/keys.length)
+}
 function Home({open}:{open:(s:string)=>void}){
  const [q,setQ]=useState(''),[show,setShow]=useState(false);
  const {data,error}=useData('/catalog');
  const matches=(data||[]).filter((p:R)=>(p.title+' '+p.topic+' '+p.difficulty).toLowerCase().includes(q.trim().toLowerCase()));
  function search(value:string){setQ(value);setShow(true)}
- return <div className="landing"><header><Logo/><div className="homeLinks"><button onClick={()=>search('')}>Coding practice</button><button onClick={()=>open('login')}>Dashboard</button><button onClick={()=>open('login')}>My profile</button></div><button onClick={()=>open('login')}>Log in</button><button className="primary" onClick={()=>open('signup')}>Get started　→</button></header>
+ return <div className="landing"><header><Logo/><div className="homeLinks"><button onClick={()=>document.getElementById("board")?.scrollIntoView()}>Coding practice</button><button onClick={()=>open('login')}>Dashboard</button><button onClick={()=>open('login')}>My profile</button></div><button onClick={()=>open('login')}>Log in</button><button className="primary" onClick={()=>open('signup')}>Get started　→</button></header>
  <main className="hero"><section><small className="eyebrow">For every college. For you.</small>
  <h1>Find your next<br/><em>big move.</em><span aria-hidden="true">✳</span></h1>
  <p>Build your profile. Practise coding.<br/>Track your progress in one place.</p>
  <form onSubmit={e=>{e.preventDefault();search(q)}}><Icon i={3}/><input aria-label="Search problems" placeholder="Problem, topic or difficulty" value={q} onChange={e=>{setQ(e.target.value);setShow(false)}}/><button className="primary">Search　→</button></form>
  {show?<div className="results"><button className="text-button" onClick={()=>setShow(false)}>Close results ×</button>{error?'Practice is unavailable.':!data?'Loading…':matches.length?matches.map((p:R)=><button key={p.title} onClick={()=>{sessionStorage.setItem('practice',p.title);open('login')}}>{p.title} · {p.difficulty} ↗</button>):'No matches. Try Easy.'}</div>:<div className="suggest">Try {['Easy','Medium','Hard'].map(x=><button key={x} onClick={()=>search(x)}>{x} ↗</button>)}</div>}
  </section>
- <div className="art">{['Coding practice','Dashboard','My profile'].map((x,i)=><button key={x} onClick={()=>{sessionStorage.setItem('destination',['Coding','Dashboard','Profile'][i]);open('login')}}><small>{['01 / BUILD SKILLS','02 / TRACK PROGRESS',''][i]}</small><b>↗</b><Icon i={i||5}/><strong>{x}</strong>{!i&&<span>Build. Solve. Repeat.</span>}</button>)}</div></main></div>
+ <div className="art">{['Coding practice','Dashboard','My profile'].map((x,i)=><button key={x} onClick={()=>{sessionStorage.setItem('destination',['Coding','Dashboard','Profile'][i]);open('login')}}><small>{['01 / BUILD SKILLS','02 / TRACK PROGRESS',''][i]}</small><b>↗</b><Icon i={i||5}/><strong>{x}</strong>{!i&&<span>Build. Solve. Repeat.</span>}</button>)}</div></main><Board data={data} open={open}/></div>
 }
 export default function App(){
  const [me,setMe]=useState<R|null>(null),[loading,setLoading]=useState(true),[mode,setMode]=useState('home'),[page,changePage]=useState('Dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[key,setKey]=useState(''),[notice,setNotice]=useState('');
  const signup=mode==='signup',forgot=mode==='forgot',reset=mode==='reset';
  function open(m:string){
+  window.scrollTo(0,0);
   setMode(m);setError('');setNotice('');
   if(m!=='reset')history.pushState(null,'',m==='home'?'/':'/#'+m)
  }
@@ -89,7 +118,7 @@ export default function App(){
  const admin=me.role==='SUPER_ADMIN';
  return <div className="shell-new"><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{(admin?['Dashboard','Coding','Students']:['Dashboard','Coding','Profile']).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{n==='Coding'?'Coding practice':n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>
  <main key={page} className={'main '+(page==='Coding'?'coding-main':'')}>{error&&<ErrorText error={error}/>}
- {admin?<Admin page={page}/>:page==='Dashboard'?<Dashboard me={me} go={setPage}/>:page==='Coding'?<Coding/>:<section className="narrow"><h1>Profile</h1><div className="panel"><div className="profile-head"><span className="avatar large">{me.name?.[0]}</span><div><h2>{me.name}</h2><p>{me.email}</p></div></div><ProfileForm me={me} onSaved={setMe}/></div></section>}</main></div>
+ {admin?<Admin page={page}/>:<><div className="overview"><Side page={page} go={setPage}/><div className="workspaceMain">{page==='Dashboard'?<Dashboard me={me} go={setPage}/>:page==='Coding'?<Coding/>:<section className="narrow"><h1>Profile</h1><div className="profile-head panel"><span className="avatar large">{me.name?.[0]}</span><div><h2>{me.name}</h2><p>{me.email}</p></div><div className="completion">{completion(me)}% complete<progress max="100" value={completion(me)}/></div></div><div className="panel"><ProfileForm me={me} onSaved={setMe}/></div></section>}</div></div><Footer go={setPage}/></>}</main></div>
 }
 function Field({label,...props}:R){return <label>{label}<input {...props}/></label>}
 function ErrorText({error}:{error:string}){return <p role="alert" className="error">{error}</p>}
@@ -131,17 +160,15 @@ function ProfileForm({me,onSaved,onboarding=false}:{me:R,onSaved:(r:R)=>void,onb
 function useData(path:string){const [data,setData]=useState<any>(null),[error,setError]=useState('');async function reload(){try{setData(await api(path));setError('');}catch(e){setError(String(e));}}useEffect(()=>{let active=true;api(path).then(x=>{if(active)setData(x)}).catch(e=>{if(active)setError(String(e))});return()=>{active=false}},[path]);return {data,error,reload}}
 function Dashboard({me,go}:{me:R,go:(n:string)=>void}){
  const {data,error}=useData('/dashboard');
- const keys=sections.flat().map(([k])=>k==='graduationYear'?'graduation_year':k);
- const recent=data?.recent?.[0];
- const percent=Math.round(100*keys.filter(k=>me[k]).length/keys.length);
- return <div className="overview"><aside><small className="eyebrow">Your workspace</small>{['Dashboard','Profile','Coding'].map((x,i)=><button key={x} onClick={()=>go(x)}><Icon i={[4,2,0][i]}/>{['Overview','My profile','Coding practice'][i]}</button>)}</aside>
+ const recent=data?.recent?.[0],percent=completion(me);
+ return <>
  <section><div className="page-heading"><h1>Hi, {me.name.split(' ')[0]}.</h1><p>Your profile and coding progress in one place.</p></div>
  {error&&<ErrorText error={error}/>}
  <div className="chapter"><div><small className="eyebrow">Your next chapter</small><h2>{me.goal||'Build a coding habit.'}</h2><p>{me.weekly?(data?.this_week??'…')+' of '+me.weekly+' problems solved this week.':'Choose a weekly goal on your profile.'}</p><button className="primary" onClick={()=>go(percent===100?'Coding':'Profile')}>{percent===100?'Start practice':'Update profile'}　→</button></div>
  <div className="ring" style={{background:'conic-gradient(#8983ce '+percent+'%,#dcdcf6 0)'}}><div>{percent}%<small>profile complete</small></div></div></div>
  <div className="metrics">{[['Solved',data?.solved],['Attempted',data?.attempted],['Available problems',data?.problems]].map(([l,v],i)=><button onClick={()=>go('Coding')} className="panel metric" key={l}><span><Icon i={[1,0,4][i]}/>{l}</span><strong>{v??'—'}</strong></button>)}</div>
  {recent&&<button className="resume panel" onClick={()=>{sessionStorage.setItem('resume',JSON.stringify(recent));go('Coding')}}><Icon/><span><small>Continue practice · {names[recent.language]}</small><strong>{recent.title}</strong></span><b>→</b></button>}
- <div className="two">{['Your next steps','Your workspace'].map((x,i)=><section className="panel action" key={x}><h2>{x}</h2>{(i?['My profile','Browse problems']:['Education & skills','Solve a problem']).map((y,j)=><button className="lineLink" key={y} onClick={()=>go(j?'Coding':'Profile')}><Icon i={j?0:2}/>{y}<b>↗</b></button>)}</section>)}</div></section></div>
+ <div className="two">{['Your next steps','Your workspace'].map((x,i)=><section className="panel action" key={x}><h2>{x}</h2>{(i?['My profile','Browse problems']:['Education & skills','Solve a problem']).map((y,j)=><button className="lineLink" key={y} onClick={()=>go(j?'Coding':'Profile')}><Icon i={j?0:2}/>{y}<b>↗</b></button>)}</section>)}</div></section></>
 }
 function Coding(){const [initial,setInitial]=useState('javascript');useEffect(()=>{
  const resume=sessionStorage.getItem('resume');

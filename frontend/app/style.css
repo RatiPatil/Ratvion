@@ -163,3 +163,80 @@ h1,h2,h3,.art strong,.metric strong,.ring,.cvForm legend{font-family:"Manrope Va
  .stepTrack span{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.entryPitch,.entryPitch span{animation:none}}
+
+/* Shared landing, profile and dashboard measurements */
+.categoryStrip,.browse,.cvFooter,.hero{max-width:1280px;margin-inline:auto;padding-inline:48px}
+.landing{font-size:14px}
+.landing header{gap:30px}
+.homeLinks{gap:21px}
+.homeLinks button{font-size:13px}
+.landing .primary,.chapter .primary{font-size:12px;border-radius:9px;padding:13px 20px}
+.landing .hero{min-height:0}
+.hero p{font-size:14px}
+.art small{font-size:9px}
+.categoryStrip,.boardGrid,.cvFooter{display:grid;gap:22px}
+.categoryStrip{grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid #eef0f5;padding-block:19px}
+.categoryStrip button,.invite,.cvFooter>div,.boardTabs{display:flex;align-items:center;gap:10px}
+.categoryStrip button{font-size:14px;min-width:0;padding:0}
+.categoryStrip button span,.invite>svg{background:#f0effd;color:#6660bf;border-radius:9px;width:34px;height:34px;display:grid;place-items:center;flex:none}
+.categoryStrip button:nth-child(2) span{background:#e7f5ee;color:#4b7860}
+.categoryStrip button:nth-child(3) span{background:#faf1d8;color:#847241}
+.categoryStrip button:nth-child(4) span{background:#ffefeb;color:#a45d52}
+.categoryStrip small{margin-left:auto;border:1px solid var(--line);border-radius:20px;padding:1px 7px}
+.browse{padding-block:43px 49px;scroll-margin-top:84px}
+.browse h2{font-size:27px;margin:7px 0 20px}
+.boardTabs{gap:20px;border-bottom:1px solid var(--line);margin-bottom:20px;flex-wrap:wrap}
+.landing .boardTabs button{font-size:13px;padding:10px 0;color:#777b8a;border-bottom:2px solid transparent!important}
+.landing .boardTabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent)!important}
+.boardGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.landing .boardGrid button{padding:21px;text-align:left;display:grid;gap:14px;border-radius:14px;border:1px solid var(--line)!important}
+.boardGrid button:hover{box-shadow:0 4px 18px #5455de14}
+.boardGrid strong{font:700 17px "Manrope Variable",sans-serif;overflow-wrap:anywhere;letter-spacing:-.025em}
+.boardGrid b{float:right;color:var(--accent)}.boardGrid span{justify-self:start}
+.invite{background:#f4f4fc;max-width:1184px;width:calc(100% - 96px);padding:27px 32px;margin:0 auto 53px;gap:20px;border-radius:13px}
+.invite>svg{width:53px;height:53px;padding:13px;border-radius:50%}.invite h2{font-size:21px}.invite p{color:#71778a;font-size:13px}.invite button{margin-left:auto}
+.cvFooter{padding-block:28px;border-top:1px solid var(--line);grid-template-columns:auto 1fr auto;align-items:center;font-size:12px;color:#71788a}
+.cvFooter .cvLogo img{height:28px;width:28px}.cvFooter .cvLogo{font-size:8px}
+.cvFooter>small{grid-column:1/-1;border-top:1px solid var(--line);padding-top:17px}
+.cvFooter button{color:inherit;background:none;border:0;padding:5px;font-size:12px;font-weight:450}
+.cvFooter button:hover,.categoryStrip button:hover{color:var(--accent)!important}
+.main:has(.overview):not(:has(.solve-workspace)){max-width:none;padding:0}
+.overview:not(:has(.solve-workspace)){max-width:1280px;margin:auto;grid-template-columns:190px minmax(0,1fr);gap:32px;padding:36px 48px 65px;min-height:650px;font-size:14px}
+.overview aside{top:28px;gap:7px}
+.overview aside button{padding:12px;font-size:13px}
+.overview aside button:first-of-type:not([aria-current]){color:inherit;background:none}
+.overview aside button[aria-current=page]{color:var(--accent);background:#ecebfc}
+.workspaceMain{min-width:0}
+.workspaceMain .narrow{max-width:none}
+.narrow .profile-head{background:linear-gradient(120deg,#f0edff,#fff);flex-wrap:wrap;border-radius:18px}
+.completion{margin-left:auto;color:var(--accent);min-width:140px;display:grid;gap:8px;font-size:13px}
+.narrow .cvForm fieldset{padding:18px;border:1px solid var(--line);border-radius:12px}
+.main:has(.solve-workspace) .overview,.main:has(.solve-workspace) .workspaceMain{display:contents}
+.main:has(.solve-workspace) aside,.main:has(.solve-workspace) .cvFooter{display:none}
+@media(min-width:1001px){
+ .hero{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:85px;padding-block:58px 52px}
+ .hero section,.hero .art{width:100%;min-width:0}
+ .hero .art{grid-template-rows:230px 91px;aspect-ratio:auto}
+ .art button:first-child svg{max-height:145px}
+ .art button:first-child strong{font-size:23px}.art button:nth-child(2) strong{font-size:20px}
+ .art button:last-child svg{max-width:24px}
+ .art button:first-child:after{max-width:20px;max-height:20px}
+}
+@media(max-width:1000px){
+ .overview:not(:has(.solve-workspace)),.hero,.categoryStrip,.browse,.cvFooter{padding-inline:24px}
+ .invite{width:calc(100% - 48px)}
+ .boardGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:780px){
+ .landing header{gap:10px}.landing header .primary,.hero form .primary{padding:11px}
+ .hero .art{font-size:2.65vw}.art small{font-size:clamp(6px,1.45vw,9px)}
+ .categoryStrip{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ .categoryStrip button{font-size:12px;gap:6px}
+ .boardGrid{grid-template-columns:1fr}.boardTabs{gap:12px}.invite{width:calc(100% - 32px);padding:20px;flex-wrap:wrap}
+ .invite button{margin:0}.invite>svg{display:none}
+ .cvFooter{grid-template-columns:auto 1fr;gap:14px}.cvFooter>div{grid-column:1/-1;flex-wrap:wrap}
+ .cvFooter button{padding:4px 0}
+ .overview:not(:has(.solve-workspace)),.categoryStrip,.browse,.cvFooter{padding-inline:16px}
+ .overview:not(:has(.solve-workspace)){padding-block:24px 40px;min-height:0}
+ .narrow>.panel{padding:16px}.narrow .cvForm fieldset{padding:12px}.completion{width:100%}
+}
