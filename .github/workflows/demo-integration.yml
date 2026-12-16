@@ -78,6 +78,34 @@ jobs:
           SELECT 1 / (NOT (has_table_privilege('app_v2.accounts','SELECT') OR has_table_privilege('app_v2.profiles','UPDATE') OR has_table_privilege('app_v2.sessions','SELECT')))::int;
           SQL
           PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/pgadmin.cjs
+      - name: Check backup and conservative schema cleanup on a disposable copy
+        run: |
+          db() { docker compose -p ratvion-demo -f compose.demo.yaml exec -T postgres "$@"; }
+          sql() { db psql -X -U ratvion_demo_owner -d ratvion_demo -v ON_ERROR_STOP=1 "$@"; }
+          sql <<'SQL'
+          CREATE SCHEMA academic;
+          CREATE TABLE academic.students (id int);
+          INSERT INTO academic.students VALUES (42);
+          CREATE SCHEMA placement;
+          CREATE TABLE placement.drives (id int);
+          CREATE SCHEMA billing;
+          CREATE SCHEMA audit;
+          GRANT USAGE ON SCHEMA audit TO ratvion_app;
+          CREATE SCHEMA custom_data;
+          SQL
+          db pg_dump -U ratvion_demo_owner -d ratvion_demo -Fc > "$RUNNER_TEMP/codevia.dump"
+          db pg_restore --file=/dev/null < "$RUNNER_TEMP/codevia.dump"
+          db createdb -U ratvion_demo_owner backup_test
+          db pg_restore -U ratvion_demo_owner -d backup_test --exit-on-error < "$RUNNER_TEMP/codevia.dump"
+          db psql -U ratvion_demo_owner -d backup_test -Atc 'SELECT id FROM academic.students' | grep -qx 42
+          before=$(db pg_dump -U ratvion_demo_owner -d ratvion_demo -n app_v2 --data-only --restrict-key=CodeviaTest | sha256sum)
+          sql < infra/clean-db.sql
+          sql < infra/clean-db.sql
+          test "$(sql -Atc "SELECT count(*) FROM pg_namespace WHERE nspname IN ('academic','placement','custom_data','audit','public','app_v2')")" = 6
+          test "$(sql -Atc "SELECT to_regnamespace('billing') IS NULL")" = t
+          test "$(sql -Atc 'SELECT id FROM academic.students')" = 42
+          sql -c 'SELECT * FROM placement.drives LIMIT 0'
+          test "$before" = "$(db pg_dump -U ratvion_demo_owner -d ratvion_demo -n app_v2 --data-only --restrict-key=CodeviaTest | sha256sum)"
       - name: Diagnostics
         if: failure()
         run: docker compose -p ratvion-demo -f compose.demo.yaml ps -a; docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml logs --tail 100
