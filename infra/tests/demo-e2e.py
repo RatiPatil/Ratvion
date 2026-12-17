@@ -133,3 +133,45 @@ req(fresh,"/me",expected=401)
 req(fresh,"/login",registration,expected=401)
 req(fresh,"/login",{"email":address,"password":"reset-password"})
 print("PASS authentication consistency and reset replacement")
+
+# Two independently activated college administrators and an untrusted signup.
+def college(code):
+    c=client()
+    address=code.lower()+"@example.test"
+    row=req(a,"/admin/colleges",{"name":"Campus "+code,"city":"Pune","code":code,"contact":"Academic Officer","email":address})
+    messages=json.load(urllib.request.urlopen(inbox+"messages"))["messages"]
+    mail=next(x for x in messages if x["To"][0]["Address"]==address)
+    contents=json.load(urllib.request.urlopen(inbox+"message/"+mail["ID"]))
+    key=re.search(r"#reset=([a-f0-9]{64})",contents["Text"])[1]
+    change={"token":key,"password":"test-campus-password"}
+    req(c,"/reset",change)
+    req(c,"/reset",change,400)
+    req(c,"/login",{"email":address,"password":change["password"]})
+    assert req(c,"/me")["role"]=="COLLEGE_ADMIN"
+    req(c,"/admin",expected=403)
+    req(c,"/admin/colleges",{},403)
+    assert len(req(c,"/admissions")["colleges"])==1
+    return c,row["id"]
+alpha,aid=college("ALPHA")
+beta,bid=college("BETA")
+student=client()
+req(student,"/signup",{"email":"candidate@example.test","password":"student-test-password","name":"College Candidate","collegeId":aid,"role":"SUPER_ADMIN"})
+identity=req(student,"/me")
+assert identity["role"]=="STUDENT" and identity["membership"]["status"]=="Pending"
+rid=identity["membership"]["id"]
+req(student,"/setup/options",expected=403)
+req(student,"/admissions",expected=403)
+req(student,"/membership",{"collegeId":bid},409)
+assert req(beta,"/admissions")["requests"]==[]
+assert req(alpha,"/admissions")["requests"][0]["id"]==rid
+req(beta,"/admissions/"+rid,{"status":"Approved"},404)
+req(alpha,"/admissions/"+rid,{"status":"Rejected","reason":"Check college code"})
+req(alpha,"/admissions/"+rid,{"status":"Approved"},404)
+assert req(student,"/me")["membership"]["reason"]=="Check college code"
+rid=req(student,"/membership",{"collegeId":bid})["membership"]["id"]
+req(alpha,"/admissions/"+rid,{"status":"Approved"},404)
+req(a,"/admissions/"+rid,{"status":"Approved"})
+assert finish(student,profile)["college"]=="Campus BETA"
+assert req(beta,"/admissions")["requests"][0]["status"]=="Approved"
+assert len(req(a,"/admissions")["requests"])==2
+print("PASS college provisioning, tenant isolation, rejection, reapplication and super admin approval")

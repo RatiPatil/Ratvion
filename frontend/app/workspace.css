@@ -153,3 +153,61 @@
  .solve-tabs button{padding-block:6px}
  .paneSwitch button{padding:5px 0}
 }
+
+/* Campus administration */
+.joinStatus,.joinCollege,.enroll,.admission,.registry{display:grid;gap:18px;min-width:0}
+.joinStatus{padding:32px;width:min(100%,465px);overflow-wrap:anywhere}
+.joinStatus h1{letter-spacing:-.045em}
+.joinCollege{padding:18px;display:block}
+.joinCollege summary{color:#5048be;cursor:pointer;font-weight:650}
+.joinCollege p{margin:14px 0;color:#687189}
+.joinStatus form,.joinCollege form{display:grid;gap:14px}
+.joinStatus select,.joinCollege select,.accountForm select{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+.accountForm form,.accountForm label,.joinCollege form,.joinCollege label,.joinStatus form,.joinStatus label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.joinStatus form,.joinCollege form{grid-template-columns:minmax(0,1fr)}
+.adminShell .main{max-width:1210px}
+.admission{padding-top:10px;gap:24px;grid-template-columns:minmax(0,1fr)}
+.admission>header,.admission>header>div:last-child,.adminFilters,.decision,.registry form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admission>header{justify-content:space-between}
+.admission>header>div{min-width:0;overflow-wrap:anywhere}
+.admission h1{margin-top:6px;font-size:clamp(23px,3vw,32px)}
+.admission .eyebrow{color:#5e5aad}
+.admission button{min-height:40px}
+.adminStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.adminStats button{display:grid;text-align:left;gap:15px;padding:22px;color:#484e69}
+.adminStats button:nth-child(2){background:#eeedff;border-color:#deddfd;color:#554bc6}
+.adminStats button:hover{border-color:#756aec;box-shadow:0 6px 24px #30314609}
+.adminStats strong{font:700 30px "Manrope Variable",sans-serif}
+.enroll,.registry{padding:clamp(16px,2.4vw,28px)}
+.enroll{grid-template-columns:1fr 1fr;align-items:end}
+.enroll h2{grid-column:1/-1}
+.enroll label,.registry label{min-width:0}
+.enroll input,.adminFilters input,.adminFilters select,.enroll button{min-height:44px}
+.adminFilters input{flex:2 1 190px}
+.adminFilters select{flex:1 1 125px;text-overflow:ellipsis}
+.registry{grid-template-columns:minmax(0,1fr);gap:15px}
+.registry article{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 0 5px;border-top:1px solid #ebecf3}
+.registry article>div{flex:1 1 175px;overflow-wrap:anywhere}
+.registry article>div:last-child{text-align:right}
+.registry article small{display:block;margin-top:5px}
+.registry article .state{display:inline-block;border-radius:16px;background:#eeedff;padding:6px 12px;color:#4d47a2;font-weight:600;font-size:12px}
+.registry .decision{justify-content:flex-end}
+.registry .decision .secondary{color:#aa3246}
+.registry form{flex-basis:100%;align-items:end;background:#faf9fc;padding:16px;border-radius:12px}
+.registry form label{flex:1 1 220px}
+@media(max-width:900px){
+ .adminShell .top-inner{flex-wrap:wrap;gap:8px;padding:10px 14px 0}
+ .adminShell .top nav{order:3;width:100%;justify-content:space-between;gap:4px;flex-wrap:wrap}
+ .adminShell .top nav button{font-size:12px;min-height:42px;padding:4px 1px}
+ .adminStats{grid-template-columns:1fr 1fr;gap:10px}
+ .adminStats button{padding:15px;gap:6px}
+}
+@media(max-width:610px){
+ .enroll{grid-template-columns:minmax(0,1fr)}
+ .registry article{align-items:start;flex-direction:column}
+ .registry article>div,.registry article>form{flex:auto;width:100%}
+ .registry article>div:last-child{text-align:left}
+ .registry .decision{justify-content:flex-start}
+ .adminShell .top nav button{font-size:clamp(10px,3.05vw,12px)}
+ .adminShell .table-wrap{max-width:100%}
+}

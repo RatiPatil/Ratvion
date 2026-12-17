@@ -32,7 +32,121 @@ class SimpleController {
   }};
  }
  record User(UUID id,String role){}
- record Sign(String email,String password,String name){}
+ record Sign(String email,String password,String name,UUID collegeId){}
+ record CollegeInput(String name,String city,String code,String contact,String email){}
+ record Join(UUID collegeId){}
+ record Decision(String status,String reason){}
+ @GetMapping("/colleges")
+ List<Map<String,Object>> directory(){
+  return db.queryForList("select id,name,city,code from app_v2.colleges order by lower(name),code");
+ }
+ private void invite(UUID id,String address){
+  byte[] bytes=new byte[32];random.nextBytes(bytes);
+  String key=HexFormat.of().formatHex(bytes);
+  db.update("""
+   insert into app_v2.recovery(account_id,digest,expires_at) values (?,?,now()+interval '24 hours')
+   on conflict(account_id) do update set digest=excluded.digest,expires_at=excluded.expires_at,requested_at=now()
+   """,id,hash(key));
+  var msg=new org.springframework.mail.SimpleMailMessage();
+  msg.setFrom(sender);msg.setTo(address);msg.setSubject("Activate your Codevia college admin account");
+  msg.setText("Your college admin login is "+address+". Choose a password within 24 hours using this one-time link.\n"+origin+"/#reset="+key+"\nThen sign in at "+origin+"/#login");
+  mail.send(msg);
+ }
+ @PostMapping("/admin/colleges")
+ Map<String,Object> createCollege(@RequestBody CollegeInput c,HttpServletRequest req){
+  mutation(req);User owner=admin(req);
+  String address=email(c.email),name=str(c.name,160),city=str(c.city,100),code=str(c.code,24).toUpperCase(Locale.ROOT),contact=str(c.contact,100);
+  if(!code.matches("[A-Z0-9][A-Z0-9-]{1,23}"))throw StudentSetup.invalid("Enter a college code with 2–24 letters, digits or hyphens.");
+  return tx.execute(s->{
+   var ids=db.queryForList("insert into app_v2.accounts(email,password_hash,role) values (?,?,'COLLEGE_ADMIN') on conflict(email) do nothing returning id",UUID.class,address,bcrypt.encode(UUID.randomUUID().toString()));
+   if(ids.isEmpty())throw fail(HttpStatus.CONFLICT,"This email is already registered.");
+   UUID id=ids.getFirst();
+   db.update("insert into app_v2.profiles(account_id,name,college,onboarding_complete) values (?,?,?,true)",id,contact,name);
+   var created=db.queryForList("insert into app_v2.colleges(name,city,code,admin_id,created_by) values (?,?,?,?,?) on conflict(code) do nothing returning id",UUID.class,name,city,code,id,owner.id);
+   if(created.isEmpty())throw fail(HttpStatus.CONFLICT,"This college code is already registered.");
+   invite(id,address);
+   return Map.<String,Object>of("id",created.getFirst());
+  });
+ }
+ @PostMapping("/admin/colleges/{id}/invite")
+ Map<String,Object> resend(@PathVariable UUID id,HttpServletRequest req){
+  mutation(req);admin(req);limit("invite:"+id);
+  tx.executeWithoutResult(s->{
+   var rows=db.queryForList("select a.id,a.email from app_v2.colleges c join app_v2.accounts a on c.admin_id=a.id where c.id=? and a.password_changed_at is null",id);
+   if(rows.isEmpty())throw fail(HttpStatus.CONFLICT,"Invitation unavailable or already accepted.");
+   invite((UUID)rows.getFirst().get("id"),(String)rows.getFirst().get("email"));
+  });
+  return Map.of("ok",true);
+ }
+ private void registerRequest(UUID studentId,UUID collegeId){
+  if(collegeId==null)throw StudentSetup.invalid("Select a college.");
+  int count=db.update("""
+   insert into app_v2.college_requests(student_id,college_id)
+   select ?,id from app_v2.colleges where id=? on conflict do nothing
+   """,studentId,collegeId);
+  if(count!=1)throw fail(HttpStatus.CONFLICT,"College unavailable or you already have a current request.");
+ }
+ @PostMapping("/membership")
+ Map<String,Object> requestCollege(@RequestBody Join choice,HttpServletRequest req){
+  mutation(req);User u=user(req);
+  if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Students only");
+  limit("join:"+u.id);registerRequest(u.id,choice.collegeId);return me(req);
+ }
+ private Map<String,Object> membership(UUID id){
+  var rows=db.queryForList("""
+   select r.id,r.status,r.reason,r.requested_at,c.id college_id,c.name,c.city,c.code
+   from app_v2.college_requests r join app_v2.colleges c on c.id=r.college_id
+   where r.student_id=? order by (r.status<>'Rejected') desc,r.requested_at desc limit 1
+   """,id);
+  return rows.isEmpty()?Map.of():rows.getFirst();
+ }
+ private void checkAccess(User u){
+  var status=membership(u.id).get("status");
+  if(status!=null&&!"Approved".equals(status))throw fail(HttpStatus.FORBIDDEN,"College approval required.");
+ }
+ private User reviewer(HttpServletRequest req){
+  User u=user(req);
+  if(!Set.of("SUPER_ADMIN","COLLEGE_ADMIN").contains(u.role))throw fail(HttpStatus.FORBIDDEN,"Admin access required.");
+  return u;
+ }
+ @GetMapping("/admissions")
+ Map<String,Object> admissions(HttpServletRequest req){
+  User u=reviewer(req);boolean all=u.role.equals("SUPER_ADMIN");
+  var colleges=db.queryForList("""
+   select c.id,c.code,c.name,c.city,a.email,p.name contact,a.password_changed_at is not null activated
+   from app_v2.colleges c join app_v2.accounts a on a.id=c.admin_id
+   join app_v2.profiles p on p.account_id=a.id where (? or c.admin_id=?) order by c.name
+   """,all,u.id);
+  var requests=db.queryForList("""
+   select r.id,r.status,r.reason,r.requested_at,r.reviewed_at,c.name college,c.code,c.id college_id,
+   a.email,p.name,case when r.status='Approved' then p.course end course,
+   case when r.status='Approved' then p.graduation_year end graduation_year
+   from app_v2.college_requests r join app_v2.colleges c on c.id=r.college_id
+   join app_v2.accounts a on r.student_id=a.id join app_v2.profiles p on p.account_id=a.id
+   where (? or c.admin_id=?) order by r.requested_at desc
+   """,all,u.id);
+  return Map.of("colleges",colleges,"requests",requests);
+ }
+ @PostMapping("/admissions/{id}")
+ Map<String,Object> decide(@PathVariable UUID id,@RequestBody Decision d,HttpServletRequest req){
+  mutation(req);User u=reviewer(req);
+  if(!"Approved".equals(d.status)&&!"Rejected".equals(d.status))throw StudentSetup.invalid("Choose approve or reject.");
+  String reason="Rejected".equals(d.status)?str(d.reason,300):null;
+  tx.executeWithoutResult(s->{
+   var students=db.queryForList("""
+    update app_v2.college_requests r set status=?,reason=?,reviewed_by=?,reviewed_at=clock_timestamp()
+    from app_v2.colleges c where c.id=r.college_id and r.id=? and r.status='Pending' and (? or c.admin_id=?)
+    returning r.student_id
+    """,UUID.class,d.status,reason,u.id,id,u.role.equals("SUPER_ADMIN"),u.id);
+   if(students.isEmpty())throw fail(HttpStatus.NOT_FOUND,"No matching pending request. Refresh the list.");
+   if("Approved".equals(d.status))db.update("""
+    update app_v2.profiles p set college=c.name,updated_at=now() from app_v2.colleges c
+    join app_v2.college_requests r on c.id=r.college_id where r.id=? and p.account_id=r.student_id
+    """,id);
+  });
+  return Map.of("ok",true);
+ }
+
  record Profile(String name,String college,String course,Integer graduationYear,String skills,String bio,String city,String specialty,String experience,String goal,Integer weekly,String portfolio,String github){}
  record Code(UUID problemId,String source,String input,String language){}
  record Drive(String company,String title,String location,String type,String description,LocalDate deadline){}
@@ -46,7 +160,7 @@ class SimpleController {
  private String token(HttpServletRequest req){if(req.getCookies()!=null)for(var c:req.getCookies())if(c.getName().equals("ratvion_session"))return c.getValue();return "";}
  private User user(HttpServletRequest req){String t=token(req);if(t.length()!=64)throw fail(HttpStatus.UNAUTHORIZED,"Sign in required");var rows=db.query("select a.id,a.role from app_v2.sessions s join app_v2.accounts a on a.id=s.account_id where s.token_hash=? and s.expires_at>now()",(r,n)->new User(r.getObject(1,UUID.class),r.getString(2)),hash(t));if(rows.isEmpty())throw fail(HttpStatus.UNAUTHORIZED,"Sign in required");return rows.getFirst();}
  private User admin(HttpServletRequest req){User u=user(req);if(!u.role.equals("SUPER_ADMIN"))throw fail(HttpStatus.FORBIDDEN,"Super Admin only");return u;}
- private User student(HttpServletRequest req){User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");if(!Boolean.TRUE.equals(db.queryForObject("select onboarding_complete from app_v2.profiles where account_id=?",Boolean.class,u.id)))throw fail(HttpStatus.FORBIDDEN,"Complete your profile first");return u;}
+ private User student(HttpServletRequest req){User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");checkAccess(u);if(!Boolean.TRUE.equals(db.queryForObject("select onboarding_complete from app_v2.profiles where account_id=?",Boolean.class,u.id)))throw fail(HttpStatus.FORBIDDEN,"Complete your profile first");return u;}
  private void mutation(HttpServletRequest req){if(!"ratvion".equals(req.getHeader("X-Ratvion-Request")))throw fail(HttpStatus.FORBIDDEN,"Invalid request");}
  private void cookie(HttpServletResponse res,String token,long age){res.addHeader("Set-Cookie",ResponseCookie.from("ratvion_session",token).httpOnly(true).secure(secureCookie).sameSite("Lax").path("/").maxAge(age).build().toString());}
  private synchronized void limit(String key){long now=System.currentTimeMillis();attempts.entrySet().removeIf(x->now-x.getValue()[0]>60000);if(attempts.size()>10000)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again later");long[] a=attempts.computeIfAbsent(key,k->new long[]{now,0});if(++a[1]>12)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again in one minute");}
@@ -61,7 +175,7 @@ class SimpleController {
   limit("reset-email:"+hash(email));
   tx.executeWithoutResult(status->{
   db.update("delete from app_v2.recovery where expires_at<=now()");
-  var ids=db.queryForList("select id from app_v2.accounts where email=? and role='STUDENT'",UUID.class,email);
+  var ids=db.queryForList("select id from app_v2.accounts where email=? and role in ('STUDENT','COLLEGE_ADMIN')",UUID.class,email);
   if(!ids.isEmpty()){
    byte[] bytes=new byte[32];random.nextBytes(bytes);
    String key=HexFormat.of().formatHex(bytes);
@@ -90,7 +204,7 @@ class SimpleController {
  private User learner(HttpServletRequest req){
   User u=user(req);
   if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");
-  return u;
+  checkAccess(u);return u;
  }
  @GetMapping("/setup/options") Map<String,Object> setupOptions(HttpServletRequest req){
   learner(req);return Map.of("lists",StudentSetup.options,"year",StudentSetup.year());
@@ -119,10 +233,11 @@ class SimpleController {
   if(!data.path("confirmed").isBoolean()||!data.path("confirmed").booleanValue())throw StudentSetup.invalid("Confirm your details before saving.");
   var f=new StudentSetup(data.path("values"));f.validate(5);validateLinks(f);
   var o=f.address();
+  String college=(String)membership(u.id).getOrDefault("name",f.get("college"));
   tx.executeWithoutResult(s->{
    db.update("""
     update app_v2.profiles set name=?,college=?,course=?,graduation_year=?,skills=?,bio=?,city=?,specialty=?,experience=?,goal=?,weekly=?,portfolio=?,github=?,setup_draft=null,onboarding_complete=true,updated_at=now() where account_id=?
-    """,f.get("name"),f.get("college"),f.choice("course"),Integer.valueOf(f.get("graduationYear")),f.multi("skills"),f.get("bio"),f.get("city"),f.choice("specialty"),f.get("experience"),f.get("goal"),Integer.valueOf(f.get("weekly")),f.get("portfolio"),f.get("github"),u.id);
+    """,f.get("name"),college,f.choice("course"),Integer.valueOf(f.get("graduationYear")),f.multi("skills"),f.get("bio"),f.get("city"),f.choice("specialty"),f.get("experience"),f.get("goal"),Integer.valueOf(f.get("weekly")),f.get("portfolio"),f.get("github"),u.id);
    db.update("""
     insert into app_v2.student_details(account_id,mobile,pin,office,taluk,district,state,locality_type,university,enrollment_year,semester,interests)
     values(?,?,?,?,?,?,?,?,?,?,?,string_to_array(?,', '))
@@ -175,6 +290,7 @@ class SimpleController {
    if(ids.isEmpty())throw fail(HttpStatus.CONFLICT,"Unable to create account. Try signing in or resetting your password.");
    UUID id=ids.getFirst();
    db.update("insert into app_v2.profiles(account_id,name) values (?,?)",id,name);
+   if(data.collegeId!=null)registerRequest(id,data.collegeId);
    return newSession(id,"SIGNUP");
   });
   cookie(res,value,604800);
@@ -208,7 +324,7 @@ class SimpleController {
   cookie(res,"",0);
   return Map.of("ok",true);
  }
- @GetMapping("/me") Map<String,Object> me(HttpServletRequest req){User u=user(req);return db.queryForMap("select a.id,a.email,a.role,p.name,p.college,p.course,p.graduation_year,p.skills,p.bio,p.city,p.specialty,p.experience,p.goal,p.weekly,p.portfolio,p.github,p.setup_draft,p.onboarding_complete,d.mobile,d.pin,d.office,d.taluk,d.district,d.state,d.locality_type,d.university,d.enrollment_year,d.semester,array_to_string(d.interests,', ') interests from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id left join app_v2.student_details d on d.account_id=a.id where a.id=?",u.id);}
+ @GetMapping("/me") Map<String,Object> me(HttpServletRequest req){User u=user(req);var result=db.queryForMap("select a.id,a.email,a.role,p.name,p.college,p.course,p.graduation_year,p.skills,p.bio,p.city,p.specialty,p.experience,p.goal,p.weekly,p.portfolio,p.github,p.setup_draft,p.onboarding_complete,d.mobile,d.pin,d.office,d.taluk,d.district,d.state,d.locality_type,d.university,d.enrollment_year,d.semester,array_to_string(d.interests,', ') interests from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id left join app_v2.student_details d on d.account_id=a.id where a.id=?",u.id);if(u.role.equals("STUDENT"))result.put("membership",membership(u.id));return result;}
  @PostMapping("/profile") Map<String,Object> profile(HttpServletRequest req){
   mutation(req);learner(req);throw StudentSetup.invalid("Use the full student profile form.");
  }

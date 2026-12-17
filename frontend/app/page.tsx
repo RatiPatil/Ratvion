@@ -64,6 +64,94 @@ function PasswordField({confirm=false,fresh=false}:{confirm?:boolean,fresh?:bool
  <button type="button" aria-label={(visible?'Hide ':'Show ')+(confirm?'confirmation':'password')} aria-pressed={visible} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></div>
  </div>
 }
+function CollegeField({required=false}:{required?:boolean}){
+ const {data,error,reload}=useData('/colleges');
+ if(error)return <><ErrorText error={error}/><button type="button" className="text-button" onClick={reload}>Retry college list</button></>;
+ return <label>College registration<select name="collegeId" defaultValue="" required={required}>
+ <option value="">{required?'Choose a college':'Independent student'}</option>
+ {(data||[]).map((c:R)=><option value={c.id} key={c.id}>{c.name} · {c.city} ({c.code})</option>)}
+ </select><small>{!data?'Loading colleges…':!data.length?'No colleges registered yet.':'Your selected college and Super Admin can review your name and email.'}</small></label>
+}
+function JoinCollege({update}:{update:(m:R)=>void}){
+ const [busy,setBusy]=useState(false),[error,fail]=useState('');
+ return <details className="panel joinCollege"><summary>Join a registered college</summary>
+ <p>Your profile will be preserved. Workspace access pauses until approval.</p>
+ <form onSubmit={async e=>{e.preventDefault();setBusy(true);try{update(await api('/membership',fields(e)))}catch(e){fail(String(e))}finally{setBusy(false)}}}>
+ <CollegeField required/>{error&&<ErrorText error={error}/>}<button className="primary" disabled={busy}>Request approval</button></form></details>
+}
+function Membership({me,setMe,logout}:{me:R,setMe:(m:R)=>void,logout:()=>void}){
+ const [err,fail]=useState(''),[busy,wait]=useState(false);
+ const m=me.membership,pending=m.status==='Pending';
+ async function refresh(body?:R){
+  wait(true);fail('');
+  try{setMe(await (body?api('/membership',body):api('/me')))}catch(e){fail(String(e))}finally{wait(false)}
+ }
+ return <main className="auth"><Logo/><section className="panel joinStatus">
+ <small className="eyebrow">College registration</small>
+ <h1>{pending?'Awaiting approval':'Request declined'}</h1>
+ <strong>{m.name} · {m.code}</strong>
+ <p>{pending?'Your request has been sent. Check back after the college reviews it.':m.reason}</p>
+ {!pending&&<form onSubmit={e=>{e.preventDefault();refresh(fields(e))}}><CollegeField required/><button className="primary" disabled={busy}>Send new request</button></form>}
+ {err&&<ErrorText error={err}/>}
+ <button className={pending?'primary':'secondary'} disabled={busy} onClick={()=>refresh()}>Check status</button>
+ <button className="text-button" onClick={logout}>Sign out</button></section></main>
+}
+function AdminWorkspace({me,page,go}:{me:R,page:string,go:(p:string)=>void}){
+ const all=me.role==='SUPER_ADMIN';
+ const {data,error,reload}=useData('/admissions');
+ const [search,filter]=useState(''),[college,choose]=useState(''),[status,setStatus]=useState(page==='Students'?'Approved':'Pending');
+ const [form,create]=useState(false),[reject,select]=useState(''),[busy,wait]=useState(false),[err,fail]=useState(''),[note,notify]=useState('');
+ async function send(url:string,d:R,message:string){
+  wait(true);fail('');notify('');
+  try{await api(url,d);notify(message);select('');create(false);await reload()}catch(e){fail(String(e))}finally{wait(false)}
+ }
+ if(!data)return error?<><ErrorText error={error}/><button className="secondary" onClick={reload}>Retry</button></>:<p>Loading administration…</p>;
+ const colleges:R[]=data.colleges,requests:R[]=data.requests;
+ const count=(s:string)=>requests.filter(r=>r.status===s).length;
+ const match=(s:string)=>s.toLowerCase().includes(search.toLowerCase().trim());
+ const visible=requests.filter(r=>(!college||r.college_id===college)&&r.status===status&&match([r.name,r.email,r.college,r.code].join(' ')));
+ const head=page==='Dashboard'?(all?'College administration':me.college):page;
+ return <div className="admission">
+ <header><div><small className="eyebrow">{all?'Super Admin':'College Admin'} · {me.name}</small><h1>{head}</h1></div>
+ <div><button className="secondary" onClick={()=>reload().catch(e=>fail(String(e)))}>Refresh</button>
+ {all&&['Dashboard','Colleges'].includes(page)&&<button className="primary" onClick={()=>{create(!form);notify('');fail('')}}>{form?'Cancel':'Register college'}</button>}</div></header>
+ {note&&<p role="status" className="profileNotice">{note}</p>}{(error||err)&&<ErrorText error={error||err}/>}
+ {all&&form&&<form className="panel enroll" onSubmit={e=>{e.preventDefault();send('/admin/colleges',fields(e),'College registered. A setup link was sent to the administrator.') }}>
+ <h2>Register college</h2>
+ <Field label="College name" name="name" maxLength={160} required/>
+ <Field label="College code" name="code" minLength={2} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9\-]+" required/>
+ <Field label="City" name="city" maxLength={100} required/>
+ <Field label="Administrator name" name="contact" maxLength={100} required/>
+ <Field label="Administrator email" type="email" name="email" required/>
+ <button className="primary" disabled={busy}>Register and send invitation</button></form>}
+ {page==='Dashboard'&&<div className="adminStats">
+ {[(all?['Colleges',colleges.length,'Colleges']:['Requests',requests.length,'Requests']),['Pending',count('Pending'),'Requests'],['Approved',count('Approved'),'Students'],['Rejected',count('Rejected'),'']].map(([label,num,to])=><button className="panel" key={label} onClick={()=>to?go(String(to)):setStatus('Rejected')}><span>{label} ↗</span><strong>{num}</strong></button>)}</div>}
+ {all&&page==='Colleges'?<section className="panel registry">
+ <input aria-label="Search colleges" placeholder="Search by college, code or city" value={search} onChange={e=>filter(e.target.value)}/>
+ {colleges.filter(c=>match([c.name,c.code,c.city].join(' '))).map(c=><article key={c.id}><div><strong>{c.name}</strong><small>{c.code} · {c.city}</small></div><div>{c.contact}<small>{c.email}</small></div>
+ <span className="state">{c.activated?'Active':'Invited'}</span>
+ {!c.activated&&<button className="secondary" disabled={busy} onClick={()=>send('/admin/colleges/'+c.id+'/invite',{},'New activation link sent.')}>Resend invitation</button>}</article>)}
+ {!colleges.some(c=>match([c.name,c.code,c.city].join(' ')))&&<p className="empty">No matching colleges.</p>}</section>:
+ all&&page==='Students'?<Admin page="Students"/>:
+ <section className="panel registry"><h2>{page==='Students'?'Approved students':'Student requests'}</h2>
+ <div className="adminFilters"><input aria-label="Search students" placeholder="Search name or email" value={search} onChange={e=>filter(e.target.value)}/>
+ {all&&<select aria-label="Filter by college" value={college} onChange={e=>choose(e.target.value)}><option value="">All colleges</option>{colleges.map(c=><option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select>}
+ {page!=='Students'&&<select aria-label="Review status" value={status} onChange={e=>setStatus(e.target.value)}>{['Pending','Approved','Rejected'].map(s=><option key={s}>{s}</option>)}</select>}</div>
+ {visible.map(r=><article key={r.id}>
+ <div><strong>{r.name}</strong><small>{r.email}</small></div><div>{r.college}<small>{r.code} · {new Date(r.requested_at).toLocaleDateString('en-IN')}</small></div>
+ {status==='Pending'?<div className="decision"><button className="primary" disabled={busy} onClick={()=>send('/admissions/'+r.id,{status:'Approved'},'Approved '+r.name)}>Approve</button>
+ <button className="secondary" disabled={busy} onClick={()=>select(reject===r.id?'':r.id)}>{reject===r.id?'Cancel':'Reject'}</button></div>:<div><span className="state">{r.status}</span><small>{r.reason||[r.course,r.graduation_year].filter(Boolean).join(' · ')}</small></div>}
+ {reject===r.id&&status==='Pending'&&<form onSubmit={e=>{e.preventDefault();send('/admissions/'+r.id,{...fields(e),status:'Rejected'},'Request declined.')}}><Field name="reason" label="Reason shown to student" maxLength={300} required/><button className="secondary" disabled={busy}>Confirm rejection</button></form>}
+ </article>)}
+ {!visible.length&&<p className="empty">No {status.toLowerCase()} requests.</p>}</section>}
+ </div>
+}
+
+function menu(role:string){
+ if(role==='SUPER_ADMIN')return ['Dashboard','Colleges','Requests','Students','Coding'];
+ if(role==='COLLEGE_ADMIN')return ['Dashboard','Requests','Students'];
+ return ['Dashboard','Coding','Profile'];
+}
 export default function App(){
  const [me,setMe]=useState<R|null>(null),[loading,setLoading]=useState(true),[mode,setMode]=useState('home'),[page,changePage]=useState('Dashboard'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[key,setKey]=useState(''),[notice,setNotice]=useState('');
  const signup=mode==='signup',forgot=mode==='forgot',reset=mode==='reset';
@@ -86,7 +174,7 @@ export default function App(){
    setMode(['login','signup','forgot'].includes(slug)?slug:'home');
    setNotice('');setError('');
    api('/me').then(user=>{
-    const pages=user.role==='STUDENT'?['Dashboard','Profile','Coding']:['Dashboard','Students','Coding'];
+    const pages=menu(user.role);
     changePage(pages.find(p=>p.toLowerCase()===slug)||'Dashboard');
     setMe(user)
    }).catch(()=>{setMe(null);if(['profile','dashboard','coding'].includes(slug))setMode('login')}).finally(()=>setLoading(false))
@@ -104,9 +192,10 @@ export default function App(){
   if(!password.trim()||Array.from(password).length<8||new TextEncoder().encode(password).length>72)throw Error('Use at least 8 characters and no more than 72 UTF-8 bytes.');
   if(d.password!==d.confirm)throw Error('Passwords must match.');
   delete d.confirm;
+  if(!d.collegeId)delete d.collegeId;
  }
  await api('/'+mode,reset?{token:key,password:d.password}:d);
- if(forgot){setNotice('If a student account exists, check your inbox for a link valid for 15 minutes.');return}
+ if(forgot){setNotice('If an account exists, check your inbox for a link valid for 15 minutes.');return}
  if(reset){setKey('');open('login');setNotice('Password changed. Sign in to continue.');return}
  const user=await api('/me');setMe(user);
  const dest=sessionStorage.getItem('destination');sessionStorage.removeItem('destination');
@@ -118,14 +207,15 @@ export default function App(){
  if(!me)return <main className="auth entry"><div className="entryStory"><button className="brand-button" aria-label="Home" onClick={()=>open('home')}><Logo/></button>
  <div className="entryPitch"><small className="eyebrow">Codevia · Student workspace</small>
  <h2>{forgot||reset?'Get back to':signup?'Start building':'Pick up where'}<br/><em>{forgot||reset?'your workspace.':signup?'your skills.':'you left off.'}</em></h2>
- <p>{forgot||reset?'Use your student email to recover your account.':'Practise coding, save your work and follow your weekly progress.'}</p>
+ <p>{forgot||reset?'Use your registered email to recover your account.':'Practise coding, save your work and follow your weekly progress.'}</p>
  <span aria-hidden="true">✳</span></div></div>
  <section key={mode} className="auth-card accountForm">
  <h1>{signup?'Create an account':forgot?'Forgot password?':reset?'Set a new password':'Sign in'}</h1>
- <p className="authHint">{signup?'Use an email you can access.':forgot?'Enter your student email to get a reset link.':reset?'Changing your password signs you out on all devices.':'Welcome back to Codevia.'}</p>
+ <p className="authHint">{signup?'Use an email you can access.':forgot?'Enter your registered email to get a reset link.':reset?'Changing your password signs you out on all devices.':'Welcome back to Codevia.'}</p>
  <form onSubmit={auth} aria-busy={busy}>
  {signup&&<Field label="Full name" name="name" placeholder="Your full name" autoComplete="name" required maxLength={100}/>}
  {!reset&&<Field label="Email" name="email" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required/>}
+ {signup&&<CollegeField/>}
  {!forgot&&<PasswordField fresh={signup||reset}/>}
  {(signup||reset)&&<PasswordField confirm fresh/>}
  {mode==='login'&&<button type="button" disabled={busy} className="text-button" onClick={()=>open('forgot')}>Forgot password?</button>}
@@ -133,11 +223,12 @@ export default function App(){
  {error&&<ErrorText error={error}/>}{notice&&<p role="status">{notice}</p>}
  <button disabled={busy} className="primary">{busy?'Please wait…':signup?'Create account':forgot?notice?'Send another link':'Send reset link':reset?'Reset password':'Sign in'}</button></form>
  <p>{mode==='login'?'New to Codevia? ':signup?'Already registered? ':''}<button disabled={busy} className="text-button" onClick={()=>open(mode==='login'?'signup':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></section></main>;
+ if(me.role==='STUDENT'&&['Pending','Rejected'].includes(me.membership?.status))return <Membership me={me} setMe={setMe} logout={logout}/>;
  if(me.role==='STUDENT'&&!me.onboarding_complete)return <main className="auth"><Logo/><section className="auth-card onboarding studentCard"><ProfileForm me={me} onSaved={r=>{setMe(r);setPage('Profile')}} onboarding/><button className="text-button" onClick={logout}>Sign out</button></section></main>;
- const admin=me.role==='SUPER_ADMIN';
- return <div className="shell-new"><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{(admin?['Dashboard','Coding','Students']:['Dashboard','Coding','Profile']).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{n==='Coding'?'Coding practice':n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>
+ const admin=me.role!=='STUDENT';
+ return <div className={admin?"shell-new adminShell":"shell-new"}><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{menu(me.role).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{n==='Coding'?(admin?'Problems':'Coding practice'):n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>
  <main key={page} className={'main '+(page==='Coding'?'coding-main':'')}>{error&&<ErrorText error={error}/>}
- {admin?<Admin page={page}/>:<><div className="overview"><Side page={page} go={setPage}/><div className="workspaceMain">{page==='Dashboard'?<Dashboard me={me} go={setPage}/>:page==='Coding'?<Coding/>:<section className="profileView"><h1>Profile</h1><ProfileHeader me={me}/><ProfileForm me={me} onSaved={setMe}/></section>}</div></div><Footer go={setPage}/></>}</main></div>
+ {admin?(page==="Coding"&&me.role==="SUPER_ADMIN"?<Admin page={page}/>:<AdminWorkspace me={me} page={page} go={setPage}/>):<><div className="overview"><Side page={page} go={setPage}/><div className="workspaceMain">{page==='Dashboard'?<Dashboard me={me} go={setPage}/>:page==='Coding'?<Coding/>:<section className="profileView"><h1>Profile</h1><ProfileHeader me={me}/>{!me.membership?.status&&<JoinCollege update={setMe}/>}<ProfileForm me={me} onSaved={setMe}/></section>}</div></div><Footer go={setPage}/></>}</main></div>
 }
 function Field({label,...props}:R){return <label>{label}<input {...props}/></label>}
 function ErrorText({error}:{error:string}){return <p role="alert" className="error">{error}</p>}
@@ -178,7 +269,7 @@ function ProfileForm({me,onSaved,onboarding=false}:{me:R,onSaved:(r:R)=>void,onb
  const {data:options,error:optionsError,reload}=useData('/setup/options');
  const draft=me.setup_draft?JSON.parse(me.setup_draft):{};
  const [step,move]=useState<number>(draft.version===2&&Number.isInteger(draft.step)&&draft.step>=0&&draft.step<=5?draft.step:0);
- const [v,set]=useState<R>(()=>({...me,graduationYear:me.graduation_year,enrollmentYear:me.enrollment_year,localityType:me.locality_type, ...draft.values,
+ const [v,set]=useState<R>(()=>({...me,graduationYear:me.graduation_year,enrollmentYear:me.enrollment_year,localityType:me.locality_type, ...draft.values,college:me.membership?.name||draft.values?.college||me.college,
   skills:Array.isArray(draft.values?.skills)?draft.values.skills:(draft.values?.skills||me.skills||'').split(', ').filter(Boolean),
   interests:draft.values?.interests||(me.interests||'').split(', ').filter(Boolean),setup_draft:undefined,id:undefined,email:undefined,role:undefined,onboarding_complete:undefined}));
  const [offices,list]=useState<R[]>([]),[lookup,status]=useState(''),[error,fail]=useState(''),[busy,wait]=useState(false),[confirmed,confirm]=useState(false),[saved,done]=useState(false),[editing,edit]=useState(onboarding),[retry,again]=useState(0);
@@ -261,7 +352,7 @@ function ProfileForm({me,onSaved,onboarding=false}:{me:R,onSaved:(r:R)=>void,onb
  {select('localityType','Area type')}{input('city','City or village',{autoComplete:'address-level2'})}<small>Check the suggested locality and correct it if needed.</small></>}</>}
  </>}
  {step===2&&<>
- {input('college','College',{maxLength:160,autoComplete:'organization'})}
+ {me.membership?.status==='Approved'?<label>College<input readOnly value={me.membership.name}/></label>:input('college','College',{maxLength:160,autoComplete:'organization'})}
  {input('university','University / board',{maxLength:160})}
  {select('course','Course')}{v.course==='Other'&&input('courseOther','Course name')}
  {select('specialty','Specialisation')}{v.specialty==='Other'&&input('specialtyOther','Specialisation name')}
@@ -323,7 +414,7 @@ function Workspace({id,close,initial}:{id:string,initial:string,close:()=>void})
  <section className="solve-card solve-console"><div className="solve-tabs" role="tablist" aria-label="Execution results">{['Test cases','Custom input','Results','Submission'].map(t=><button role="tab" aria-selected={consoleTab===t} key={t} onClick={()=>setConsoleTab(t)}>{t}</button>)}</div><div key={consoleTab} className="solve-console-body" aria-live="polite">{consoleTab==='Test cases'?data.examples.map((x:R,i:number)=><div className="sample-block compact" key={i}><div><span>Case {i+1} · Input</span><pre>{x.stdin}</pre></div><div><span>Expected</span><pre>{x.expected}</pre></div></div>):consoleTab==='Custom input'?<label>Test input<textarea aria-label="Test input" rows={3} value={input} onChange={e=>setInput(e.target.value)}/></label>:busy?<p>Processing…</p>:result?<><strong className={result.verdict==='Accepted'?'solved':''}>{result.verdict}</strong>{result.total!==undefined&&<p>{result.passed} / {result.total} tests passed</p>}{result.cases?.map((c:R,i:number)=><div className="case-result" key={i}><strong>Case {i+1} · {c.verdict}</strong><span>Expected</span><pre>{c.expected}</pre><span>Actual</span><pre>{c.output||c.error||'(No output)'}</pre></div>)}{result.total===undefined&&<pre>{result.output||result.error||'(No output)'}</pre>}</>:<p className="muted">No result yet.</p>}{err&&<ErrorText error={err}/>}</div></section><div className="solve-actions">{pane==='Code'&&err&&<span className="mobileError">{err}</span>}{!canRun&&<span className="exec-note">Editor only · execution not configured</span>}<button className="secondary" onClick={()=>save().catch(e=>setErr(String(e)))} disabled={busy}>Save</button><button className="secondary" onClick={()=>execute(consoleTab==='Custom input'?'custom':'sample')} disabled={busy||!canRun||!code.trim()}>Run code</button><button className="primary" onClick={()=>execute('submit')} disabled={busy||!canRun||!code.trim()}>{busy?'Processing…':'Submit'}</button></div></div></div></div>
 }
 function Admin({page}:{page:string}){const {data,error,reload}=useData('/admin');const [err,setErr]=useState(''),[busy,setBusy]=useState(false),[form,setForm]=useState(false);useEffect(()=>{setForm(false);setErr('');},[page]);async function send(path:string,body:unknown){setBusy(true);setErr('');try{await api(path,body);setForm(false);await reload();}catch(e){setErr(String(e));}finally{setBusy(false);}}
- if(!data)return <p>{error||'Loading…'}</p>;return <><div className="page-heading"><h1>{page==='Dashboard'?'Super Admin':page}</h1>{page==='Coding'&&<button className="primary" onClick={()=>setForm(!form)}>{form?'Cancel':page==='Coding'?'New problem':'New drive'}</button>}</div>{err&&<ErrorText error={err}/>}
+ if(!data)return <p>{error||'Loading…'}</p>;return <><div className="page-heading"><h1>{page==='Dashboard'?'Super Admin':page==='Coding'?'Problem library':'Student directory'}</h1>{page==='Coding'&&<button className="primary" onClick={()=>setForm(!form)}>{form?'Cancel':page==='Coding'?'New problem':'New drive'}</button>}</div>{err&&<ErrorText error={err}/>}
  {page==='Dashboard'&&<div className="metrics">{[['Students',data.students.length],['Problems',data.problems.length]].map(([l,v])=><div className="panel metric" key={l}><span>{l}</span><strong>{v}</strong></div>)}</div>}
  {page==='Students'&&<SimpleTable headers={['Name','Email','College','Course','Onboarding']} rows={data.students.map((s:R)=>[s.name,s.email,s.college,s.course,s.onboarding_complete?'Complete':'Pending'])}/>}
  {page==='Coding'&&<ProblemManager problems={data.problems} create={form} onClose={()=>setForm(false)} reload={reload}/>}
