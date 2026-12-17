@@ -1,0 +1,213 @@
+/* Codevia identity */
+.cvLogo,.cvFooter .cvLogo{display:inline-flex;align-items:center;gap:9px;font:800 22px/1 "Manrope Variable",sans-serif;letter-spacing:-.055em;vertical-align:middle}
+.cvFooter .cvLogo{font-size:18px}
+.cvLogo img{display:block;flex:none}
+.profileView{min-width:0;display:grid;gap:20px}
+.profileView h1{font-size:29px;letter-spacing:-.05em}
+.identity{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;padding:30px;display:flex;align-items:center;gap:20px;background:linear-gradient(105deg,#eeedff,#f3f3ff 70%,#e7f6f6);border:1px solid #e5e5f9}
+.identity:before,.identity:after{content:"";position:absolute;z-index:-1;right:-48px;bottom:-150px;width:295px;height:295px;border-radius:50%;border:1px solid #645dc91f;box-shadow:0 0 0 34px #ffffff38,0 0 0 68px #ffffff38}
+.identity:after{right:65px;bottom:75px;width:88px;height:88px;border-color:white}
+.identityArt{flex:none;display:grid;place-items:center;width:76px;aspect-ratio:1;border-radius:24px;background:linear-gradient(140deg,#7973ed,#4138c8);box-shadow:0 6px 20px #4944aa25,0 0 0 4px white;color:white;font:760 26px "Manrope Variable",sans-serif}
+.identityText{overflow-wrap:anywhere;min-width:0}
+.identityText h2{font-size:clamp(21px,2vw,27px);letter-spacing:-.055em}
+.identityText p{margin:5px 0;color:#53566d}
+.identityText small{color:#646982}
+.profileMeter{margin-left:auto;flex:0 0 176px;padding:15px;background:#ffffffca;border-radius:13px}
+.profileMeter span{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;font-weight:550}
+.profileMeter b{color:#5145d7;font-size:14px}
+.profileMeter progress{display:block;margin-top:9px;border:none;border-radius:8px;overflow:hidden}
+.profileMeter progress::-webkit-progress-bar{background:#e9e8fb}
+.profileMeter progress::-webkit-progress-value{background:#6357de;border-radius:8px}
+.profileCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.profileBlock,.profileView .studentSetup{background:white;border:1px solid var(--line);border-radius:16px;padding:22px;min-width:0;box-shadow:0 3px 8px #20233103}
+.profileBlock header{display:flex;align-items:center;gap:11px;margin-bottom:18px}
+.profileBlock header>span{display:grid;place-items:center;width:36px;height:36px;background:#efedff;border-radius:10px;color:#544bd8}
+.section2 header>span,.section4 header>span{background:#e4f6f0;color:#1c8066}
+.section1 header>span{background:#fff3dc;color:#996214}
+.profileBlock h2{font-size:17px;letter-spacing:-.035em}
+.profileBlock button{margin-left:auto;border:1px solid var(--line);border-radius:8px;background:white;font-size:13px;color:#524acf;font-weight:600;padding:7px 13px}
+.profileBlock button:hover{background:#eeedff;border-color:#dedcf9}
+.profileBlock dl{margin:0;display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+.profileBlock dl>div{min-width:0}
+.profileBlock dt{color:#70778b;font-size:12px;font-weight:500}
+.profileBlock dd{margin:4px 0 0;font-weight:550;overflow-wrap:anywhere;white-space:pre-wrap}
+.profileBlock a{color:#5145d7;text-decoration:none}
+.profileBlock a:hover{text-decoration:underline}
+.section2 dl,.section1 dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+.section3{grid-column:1/-1;grid-row:2}
+.section3 dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+.section3 dl>div:nth-child(3),.section3 dl>div:nth-child(4){grid-column:1/-1}
+.section3 dl>div:last-child{grid-row:1;grid-column:3}
+.skillPills{display:flex;flex-wrap:wrap;gap:7px}
+.skillPills span{padding:5px 11px;font-size:13px;border-radius:7px;background:#f2f1ff;color:#4942ab}
+.section3 dl>div:nth-child(4) span{background:#eaf7f2;color:#216e5f}
+.profileNotice{background:#e9f7ef;color:#1d7148;padding:12px 16px;border-radius:10px}
+.profileView .studentSetup{scroll-margin-top:16px}
+@media(max-width:820px){
+ .profileCards{grid-template-columns:minmax(0,1fr);gap:14px}
+ .section3{grid-row:auto}
+ .identity{flex-wrap:wrap;padding:22px}
+ .identityText{flex:1;min-width:130px}
+ .identityArt{width:56px;font-size:20px;border-radius:17px}
+ .profileBlock,.profileView .studentSetup{padding:17px}
+}
+@media(max-width:570px){
+ .profileMeter{flex-basis:100%;padding:12px}
+ .profileView{gap:13px}
+ .section3 dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .section3 dl>div:last-child{grid-row:auto;grid-column:auto}
+ .profileBlock button{padding:10px 14px}
+ .cvLogo{font-size:19px;gap:6px}
+ .landing header{gap:4px}
+ .landing header .primary{padding:11px 9px}
+ .landing header button:not(.primary){font-size:13px}
+ .coding-main .filters{display:grid;grid-template-columns:1fr 1fr}
+ .coding-main .filters input{grid-column:1/-1}
+ .coding-main .filters select{width:100%}
+ .coding-main .table-wrap table{min-width:0;table-layout:fixed}
+ .coding-main .table-wrap :is(th,td){padding:12px 6px;white-space:normal;overflow-wrap:anywhere}
+ .coding-main .table-wrap :is(th,td):first-child{width:48px;font-size:11px;text-align:center}
+ .coding-main .table-wrap :is(th,td):nth-child(3){display:none}
+ .coding-main .table-wrap :is(th,td):last-child{width:79px}
+ .coding-main .problem-link{text-align:left}
+}
+@media(max-width:355px){.landing header .cvLogo{font-size:0;gap:0}}
+
+/* The workspace owns the available viewport. Each reading surface scrolls independently. */
+.shell-new:has(.solve-workspace) .top-inner{min-height:54px;padding-inline:18px;max-width:none}
+.shell-new:has(.solve-workspace) .cvLogo{font-size:18px}
+.shell-new:has(.solve-workspace) .cvLogo img{width:29px;height:29px}
+.main:has(.solve-workspace){display:flex;overflow:hidden;background:#f3f5fa;padding:6px 12px 12px}
+.solve-workspace{gap:6px}
+.solve-grid{display:grid;grid-template-columns:minmax(0,var(--description-width)) 12px minmax(0,1fr);gap:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+.solve-grid.expanded{grid-template-columns:minmax(0,1fr)}
+.panelGrip{display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none;z-index:1;outline-offset:-2px}
+.panelGrip:after{content:"";display:block;width:4px;height:44px;border-radius:10px;background:#cdd2e2}
+.panelGrip:is(:hover,:focus-visible,:active):after{background:#6357de}
+.solve-right{display:grid;grid-template-rows:minmax(0,1.75fr) minmax(133px,1fr) auto;gap:0}
+.solve-editor{margin-bottom:10px}
+.solve-card{border:1px solid #dfe3ed;border-radius:12px;animation:none}
+.solve-console{border-radius:12px 12px 0 0;border-bottom:0}
+.solve-actions{border:1px solid #dfe3ed;border-radius:0 0 12px 12px}
+.solve-description,.solve-scroll,.solve-console-body{max-height:none}
+.solve-scroll,.solve-console-body{scrollbar-width:thin;scrollbar-color:#c9cede transparent}
+.solve-scroll{flex:1;display:block;padding:clamp(16px,2vw,30px)}
+.solve-scroll>*+*{margin-top:14px}
+.solve-scroll h2{font-weight:730;letter-spacing:-.045em}
+.solve-scroll h3{margin:24px 0 8px;font-size:15px}
+.solve-scroll p{font-size:15px;line-height:1.76;margin-top:0}
+.solve-scroll .statement{color:#212a40}
+.solve-scroll pre,.solve-console-body pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.solve-tabs,.solve-tool{background:#fcfcfe}
+.solve-tabs button{font-size:13px}
+.solve-tabs button:hover,.solve-quiet:hover{background:#eeedff;color:#5044c4}
+.codeHeading{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:#3c4271;font-size:13px}
+.codeHeading svg{color:#5455de;width:18px}
+.solve-tool{container-type:inline-size}
+.solve-tool-actions{margin-left:auto}
+.solve-tool select{min-width:0}
+.solve-card .code-text{font-size:15px;line-height:1.65;padding:16px}
+@container (max-width:490px){.codeHeading{display:none}.solve-tool-actions .solve-quiet{padding-inline:4px}}
+.paneSwitch,.mobileError{display:none}
+@media(max-width:960px){
+ .solve-bar{flex-wrap:nowrap;gap:5px}
+ .solve-bar>strong{min-width:0;flex:1}
+ .solve-tabs{padding-inline:4px}
+ .solve-tabs button{font-size:12px;padding-inline:6px}
+ .solve-tool{padding:6px;gap:4px}
+}
+@media(max-width:760px){
+ .shell-new:has(.solve-workspace) .top-inner{padding:6px 12px;min-height:0;gap:4px}
+ .shell-new:has(.solve-workspace) .top nav{justify-content:space-around}
+ .shell-new:has(.solve-workspace) .top nav button{padding-block:6px}
+ .main:has(.solve-workspace){padding:4px 8px max(8px,env(safe-area-inset-bottom))}
+ .solve-grid,.solve-grid.expanded{display:flex;flex-direction:column;min-height:0}
+ .panelGrip,.fullEditor,.split-control{display:none}
+ .paneSwitch{display:flex;background:#e7eaf3;flex:none;padding:4px;border-radius:11px}
+ .paneSwitch button{flex:1;border:none;padding:9px 0;background:transparent;color:#5a6278;font-weight:600;border-radius:8px}
+ .paneSwitch [aria-pressed=true]{background:white;box-shadow:0 2px 4px #27305212;color:#5245c9}
+ .solve-workspace[data-pane=Problem] .solve-description{display:flex;flex:1}
+ .solve-workspace[data-pane=Problem] .solve-right,
+ .solve-workspace:not([data-pane=Problem]) .solve-description,
+ .solve-workspace[data-pane=Code] .solve-console,
+ .solve-workspace[data-pane=Tests] .solve-editor{display:none}
+ .solve-right{display:flex;flex:1;flex-direction:column}
+ .solve-editor,.solve-console{flex:1;margin:0;border-radius:12px 12px 0 0;border-bottom:0}
+ .solve-bar{min-height:34px}
+ .solve-save{font-size:11px}
+ .solve-tool-actions{justify-content:space-between;flex:auto}
+ .solve-actions{justify-content:space-between;gap:5px;flex-wrap:wrap;padding:8px}
+ .solve-actions button{flex:1;font-size:12px;padding:11px 5px}
+ .solve-actions .exec-note,.mobileError{display:block;flex-basis:100%;max-width:none;overflow-wrap:anywhere}
+ .solve-tabs button{flex:auto;padding:10px 3px;font-size:clamp(10px,2.8vw,12px)}
+ .solve-tool-actions button{min-height:34px}
+ .solve-card .code-text,.solve-console textarea{font-size:16px}
+}
+@media(max-height:525px){
+ .shell-new:has(.solve-workspace) .top{display:none}
+ .solve-bar{min-height:28px}
+ .solve-workspace{gap:3px}
+ .solve-right{grid-template-rows:minmax(0,1fr) minmax(98px,.72fr) auto}
+ .solve-actions{padding-block:4px}
+ .solve-tabs,.solve-tool{min-height:32px}
+ .solve-tabs button{padding-block:6px}
+ .paneSwitch button{padding:5px 0}
+}
+
+/* Campus administration */
+.joinStatus,.joinCollege,.enroll,.admission,.registry{display:grid;gap:18px;min-width:0}
+.joinStatus{padding:32px;width:min(100%,465px);overflow-wrap:anywhere}
+.joinStatus h1{letter-spacing:-.045em}
+.joinCollege{padding:18px;display:block}
+.joinCollege summary{color:#5048be;cursor:pointer;font-weight:650}
+.joinCollege p{margin:14px 0;color:#687189}
+.joinStatus form,.joinCollege form{display:grid;gap:14px}
+.joinStatus select,.joinCollege select,.accountForm select{width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+.accountForm form,.accountForm label,.joinCollege form,.joinCollege label,.joinStatus form,.joinStatus label{min-width:0;grid-template-columns:minmax(0,1fr)}
+.joinStatus form,.joinCollege form{grid-template-columns:minmax(0,1fr)}
+.adminShell .main{max-width:1210px}
+.admission{padding-top:10px;gap:24px;grid-template-columns:minmax(0,1fr)}
+.admission>header,.admission>header>div:last-child,.adminFilters,.decision,.registry form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admission>header{justify-content:space-between}
+.admission>header>div{min-width:0;overflow-wrap:anywhere}
+.admission h1{margin-top:6px;font-size:clamp(23px,3vw,32px)}
+.admission .eyebrow{color:#5e5aad}
+.admission button{min-height:40px}
+.adminStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.adminStats button{display:grid;text-align:left;gap:15px;padding:22px;color:#484e69}
+.adminStats button:nth-child(2){background:#eeedff;border-color:#deddfd;color:#554bc6}
+.adminStats button:hover{border-color:#756aec;box-shadow:0 6px 24px #30314609}
+.adminStats strong{font:700 30px "Manrope Variable",sans-serif}
+.enroll,.registry{padding:clamp(16px,2.4vw,28px)}
+.enroll{grid-template-columns:1fr 1fr;align-items:end}
+.enroll h2{grid-column:1/-1}
+.enroll label,.registry label{min-width:0}
+.enroll input,.adminFilters input,.adminFilters select,.enroll button{min-height:44px}
+.adminFilters input{flex:2 1 190px}
+.adminFilters select{flex:1 1 125px;text-overflow:ellipsis}
+.registry{grid-template-columns:minmax(0,1fr);gap:15px}
+.registry article{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 0 5px;border-top:1px solid #ebecf3}
+.registry article>div{flex:1 1 175px;overflow-wrap:anywhere}
+.registry article>div:last-child{text-align:right}
+.registry article small{display:block;margin-top:5px}
+.registry article .state{display:inline-block;border-radius:16px;background:#eeedff;padding:6px 12px;color:#4d47a2;font-weight:600;font-size:12px}
+.registry .decision{justify-content:flex-end}
+.registry .decision .secondary{color:#aa3246}
+.registry form{flex-basis:100%;align-items:end;background:#faf9fc;padding:16px;border-radius:12px}
+.registry form label{flex:1 1 220px}
+@media(max-width:900px){
+ .adminShell .top-inner{flex-wrap:wrap;gap:8px;padding:10px 14px 0}
+ .adminShell .top nav{order:3;width:100%;justify-content:space-between;gap:4px;flex-wrap:wrap}
+ .adminShell .top nav button{font-size:12px;min-height:42px;padding:4px 1px}
+ .adminStats{grid-template-columns:1fr 1fr;gap:10px}
+ .adminStats button{padding:15px;gap:6px}
+}
+@media(max-width:610px){
+ .enroll{grid-template-columns:minmax(0,1fr)}
+ .registry article{align-items:start;flex-direction:column}
+ .registry article>div,.registry article>form{flex:auto;width:100%}
+ .registry article>div:last-child{text-align:left}
+ .registry .decision{justify-content:flex-start}
+ .adminShell .top nav button{font-size:clamp(10px,3.05vw,12px)}
+ .adminShell .table-wrap{max-width:100%}
+}

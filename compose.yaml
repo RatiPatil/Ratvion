@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ratvion
+      POSTGRES_USER: ratvion
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ratvion -d ratvion"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  postgres-init:
+    image: postgres:17
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      APP_DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        psql -h postgres -U ratvion -d ratvion -v ON_ERROR_STOP=1 --set=app_password="$$APP_DATABASE_PASSWORD" <<'SQL'
+        SELECT format('CREATE ROLE ratvion_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD %L', :'app_password')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='ratvion_app') \gexec
+        GRANT CONNECT ON DATABASE ratvion TO ratvion_app;
+        DO $$$$ BEGIN
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='ratvion_app' AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)) THEN
+            RAISE EXCEPTION 'Unsafe runtime database role';
+          END IF;
+        END $$$$;
+        SQL
+        PGPASSWORD="$$APP_DATABASE_PASSWORD" psql -h postgres -U ratvion_app -d ratvion -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
+    restart: "no"
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ./infra/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - identity:/opt/keycloak/data
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/ratvion
+      DATABASE_USER: ratvion_app
+      DATABASE_PASSWORD: ${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD}
+      FLYWAY_USER: ratvion
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      RATVION_JUDGE_URL: ${RATVION_JUDGE_URL:-}
+      RATVION_JUDGE_TOKEN: ${RATVION_JUDGE_TOKEN:-}
+      RATVION_AI_URL: ${RATVION_AI_URL:-}
+      RATVION_AI_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      OIDC_ISSUER: http://localhost:8080/realms/ratvion
+      OIDC_JWKS: http://keycloak:8080/realms/ratvion/protocol/openid-connect/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-init:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:8081:8081"]
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:3000:3000"]
+  ai:
+    profiles: ["ai"]
+    build: ./ai
+    environment:
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:1.5b}
+volumes:
+  data:
+  identity:

@@ -1,0 +1,114 @@
+name: Local demo end-to-end
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [development]
+permissions:
+  contents: read
+concurrency:
+  group: demo-integration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate isolated database credentials
+        run: |
+          for key in DEMO_POSTGRES_PASSWORD DEMO_APP_PASSWORD SIMPLE_ADMIN_PASSWORD CODEVIA_PGADMIN_PASSWORD CODEVIA_READER_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - name: Build demo stack
+        run: docker compose -p ratvion-demo -f compose.demo.yaml up --build -d
+      - name: Wait for backend and frontend
+        run: |
+          for url in http://localhost:8082/actuator/health http://localhost:3001/; do
+            ready=false
+            for attempt in $(seq 1 90); do
+              if curl -fsS --max-time 5 "$url" >/dev/null; then ready=true; break; fi
+              if docker compose -p ratvion-demo -f compose.demo.yaml ps -a --format json backend | grep -q '"State":"exited"'; then exit 1; fi
+              sleep 2
+            done
+            test "$ready" = true
+          done
+      - name: Exercise actual API workflows
+        run: python3 infra/tests/demo-e2e.py
+      - name: Verify authentication storage and event order in PostgreSQL
+        run: |
+          docker compose -p ratvion-demo -f compose.demo.yaml exec -T postgres psql -U ratvion_demo_owner -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE uid uuid;
+          BEGIN
+            SELECT id INTO STRICT uid FROM app_v2.accounts
+              WHERE email='auth-check@example.test' AND role='STUDENT' AND password_hash LIKE '$2%'
+              AND password_changed_at IS NOT NULL AND last_login_at>=password_changed_at;
+            IF (SELECT count(*) FROM app_v2.profiles WHERE account_id=uid)<>1
+              OR (SELECT count(*) FROM app_v2.sessions WHERE account_id=uid AND length(token_hash)=64 AND expires_at>now())<>1
+              OR EXISTS(SELECT FROM app_v2.recovery WHERE account_id=uid)
+              OR (SELECT string_agg(event_type,',' ORDER BY id) FROM app_v2.auth_events WHERE account_id=uid)
+                 IS DISTINCT FROM 'SIGNUP,LOGOUT,LOGIN,RESET_REQUEST,RESET_REQUEST,PASSWORD_RESET,LOGIN'
+            THEN RAISE EXCEPTION 'Incorrect auth state'; END IF;
+          END $$;
+          SQL
+      - name: Test demo browser workspaces
+        run: |
+          for route in student admin; do
+            curl -fsS "http://localhost:3001/$route" >/dev/null
+          done
+      - name: Verify actual browser navigation and registration
+        run: |
+          npm install --prefix /tmp/ratvion-ui --no-audit --no-fund playwright
+          if ! command -v google-chrome >/dev/null; then /tmp/ratvion-ui/node_modules/.bin/playwright install --with-deps chromium; fi
+          PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/demo-browser.cjs
+      - name: Test pgAdmin and read-only access
+        run: |
+          dc() { docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml "$@"; }
+          dc up -d pgadmin
+          curl --retry 50 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://localhost:5050/misc/ping
+          dc exec -T -e PGPASSWORD="$CODEVIA_READER_PASSWORD" postgres psql -h postgres -U codevia_reader -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT count(*) FROM app_v2.registered_users;
+          SELECT count(*) FROM app_v2.login_history;
+          SELECT count(*) FROM app_v2.profiles;
+          SELECT count(*) FROM app_v2.submissions;
+          SELECT 1 / (NOT (has_table_privilege('app_v2.accounts','SELECT') OR has_table_privilege('app_v2.profiles','UPDATE') OR has_table_privilege('app_v2.sessions','SELECT')))::int;
+          SQL
+          PLAYWRIGHT_MODULE=/tmp/ratvion-ui/node_modules/playwright node infra/tests/pgadmin.cjs
+      - name: Check backup and conservative schema cleanup on a disposable copy
+        run: |
+          db() { docker compose -p ratvion-demo -f compose.demo.yaml exec -T postgres "$@"; }
+          sql() { db psql -X -U ratvion_demo_owner -d ratvion_demo -v ON_ERROR_STOP=1 "$@"; }
+          sql <<'SQL'
+          CREATE SCHEMA academic;
+          CREATE TABLE academic.students (id int);
+          INSERT INTO academic.students VALUES (42);
+          CREATE SCHEMA placement;
+          CREATE TABLE placement.drives (id int);
+          CREATE SCHEMA billing;
+          CREATE SCHEMA audit;
+          GRANT USAGE ON SCHEMA audit TO ratvion_app;
+          CREATE SCHEMA custom_data;
+          SQL
+          db pg_dump -U ratvion_demo_owner -d ratvion_demo -Fc > "$RUNNER_TEMP/codevia.dump"
+          db pg_restore --file=/dev/null < "$RUNNER_TEMP/codevia.dump"
+          db createdb -U ratvion_demo_owner backup_test
+          db pg_restore -U ratvion_demo_owner -d backup_test --exit-on-error < "$RUNNER_TEMP/codevia.dump"
+          db psql -U ratvion_demo_owner -d backup_test -Atc 'SELECT id FROM academic.students' | grep -qx 42
+          before=$(db pg_dump -U ratvion_demo_owner -d ratvion_demo -n app_v2 --data-only --restrict-key=CodeviaTest | sha256sum)
+          sql < infra/clean-db.sql
+          sql < infra/clean-db.sql
+          test "$(sql -Atc "SELECT count(*) FROM pg_namespace WHERE nspname IN ('academic','placement','custom_data','audit','public','app_v2')")" = 6
+          test "$(sql -Atc "SELECT to_regnamespace('billing') IS NULL")" = t
+          test "$(sql -Atc 'SELECT id FROM academic.students')" = 42
+          sql -c 'SELECT * FROM placement.drives LIMIT 0'
+          test "$before" = "$(db pg_dump -U ratvion_demo_owner -d ratvion_demo -n app_v2 --data-only --restrict-key=CodeviaTest | sha256sum)"
+      - name: Diagnostics
+        if: failure()
+        run: docker compose -p ratvion-demo -f compose.demo.yaml ps -a; docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml logs --tail 100
+      - name: Clean temporary CI data
+        if: always()
+        run: docker compose -p ratvion-demo -f compose.demo.yaml -f compose.pgadmin.yaml down --volumes --remove-orphans

@@ -1,0 +1,43 @@
+# Optional local database inspector. Start after Spring has run its migrations.
+services:
+  reader-init:
+    image: postgres:17
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DEMO_POSTGRES_PASSWORD:?Missing database password}
+      READER_SECRET: ${CODEVIA_READER_PASSWORD:?Missing reader password}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        psql -h postgres -U ratvion_demo_owner -d ratvion_demo -v ON_ERROR_STOP=1 <<'SQL'
+        \getenv secret READER_SECRET
+        BEGIN;
+        SELECT 'CREATE ROLE codevia_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT'
+        WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='codevia_reader') \gexec
+        ALTER ROLE codevia_reader PASSWORD :'secret';
+        GRANT CONNECT ON DATABASE ratvion_demo TO codevia_reader;
+        GRANT USAGE ON SCHEMA app_v2 TO codevia_reader;
+        GRANT SELECT ON app_v2.login_history TO codevia_reader;
+        GRANT SELECT ON app_v2.registered_users,app_v2.profiles,app_v2.problems,app_v2.drafts,app_v2.submissions TO codevia_reader;
+        COMMIT;
+        SQL
+        PGPASSWORD="$$READER_SECRET" psql -h postgres -U codevia_reader -d ratvion_demo -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM app_v2.profiles'
+    restart: "no"
+  pgadmin:
+    image: dpage/pgadmin4:9.20
+    depends_on:
+      reader-init:
+        condition: service_completed_successfully
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: ${CODEVIA_PGADMIN_PASSWORD:?Missing pgAdmin login}
+      PGADMIN_CONFIG_CHECK_EMAIL_DELIVERABILITY: "False"
+      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./infra/pgadmin-servers.json:/pgadmin4/servers.json:ro
+    ports: ["127.0.0.1:5050:80"]
+volumes:
+  pgadmin_data:

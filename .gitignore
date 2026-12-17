@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+target/
+node_modules/
+.next/
+__pycache__/
+*.log
+.idea/
+.vscode/
+
+frontend/public/monaco/

@@ -1,0 +1,86 @@
+# Separate, local-only development environment with synthetic data.
+services:
+  inbox:
+    image: axllent/mailpit:v1.27.0
+    ports: ["127.0.0.1:8025:8025"]
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ratvion_demo
+      POSTGRES_USER: ratvion_demo_owner
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}
+    volumes:
+      - demo_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ratvion_demo_owner -d ratvion_demo"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  postgres-init:
+    image: postgres:17
+    environment:
+      PGPASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}
+      APP_PASSWORD: ${DEMO_APP_PASSWORD:?Set DEMO_APP_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        psql -h postgres -U ratvion_demo_owner -d ratvion_demo -v ON_ERROR_STOP=1 --set=app_password="$$APP_PASSWORD" <<'SQL'
+        SELECT format('CREATE ROLE ratvion_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD %L', :'app_password')
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='ratvion_app') \gexec
+        GRANT CONNECT ON DATABASE ratvion_demo TO ratvion_app;
+        SQL
+        PGPASSWORD="$$APP_PASSWORD" psql -h postgres -U ratvion_app -d ratvion_demo -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
+    restart: "no"
+  backend:
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: simple
+      SPRING_MAIL_HOST: inbox
+      SPRING_MAIL_PORT: 1025
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_CONNECTIONTIMEOUT: 5000
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_TIMEOUT: 5000
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_WRITETIMEOUT: 5000
+      RATVION_SIMPLE_ADMIN_EMAIL: ${SIMPLE_ADMIN_EMAIL:-admin@ratvion.local}
+      RATVION_SIMPLE_ADMIN_PASSWORD: ${SIMPLE_ADMIN_PASSWORD:?Set SIMPLE_ADMIN_PASSWORD}
+      RATVION_SIMPLE_RUNNER: http://runner:2358
+      DATABASE_URL: jdbc:postgresql://postgres:5432/ratvion_demo
+      DATABASE_USER: ratvion_app
+      DATABASE_PASSWORD: ${DEMO_APP_PASSWORD:?Set DEMO_APP_PASSWORD}
+      FLYWAY_USER: ratvion_demo_owner
+      FLYWAY_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?Set DEMO_POSTGRES_PASSWORD}
+      RATVION_JUDGE_URL: ""
+      RATVION_JUDGE_MODE: ${DEMO_JUDGE_MODE:-local-js}
+      RATVION_JUDGE_TOKEN: ${DEMO_JUDGE_TOKEN:-}
+      RATVION_AI_URL: ${DEMO_AI_URL:-}
+      RATVION_AI_TOKEN: ${DEMO_AI_TOKEN:-}
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+    networks: [default, execution]
+    ports: ["127.0.0.1:8082:8081"]
+  runner:
+    build: ./runner
+    networks: [execution]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 64
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_DEMO_MODE: "true"
+        NEXT_PUBLIC_API_URL: http://localhost:8082
+    ports: ["127.0.0.1:3001:3000"]
+volumes:
+  demo_data:
+
+networks:
+  execution:
+    internal: true

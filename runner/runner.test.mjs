@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+process.env.NODE_ENV='test';
+const {execute}=await import('./server.mjs');
+const run=(source_code,stdin='',expected_output=null)=>execute({source_code,stdin,expected_output,cpu_time_limit:1});
+test('real computation and input',async()=>{const r=await run('const [a,b]=stdin.split(/\\s+/).map(Number); print(a+b)','3 5','8');assert.equal(r.status.id,3);assert.equal(r.stdout,'8\n');});
+test('wrong answer',async()=>assert.equal((await run('print(4)','','5')).status.id,4));
+test('infinite loop interrupted',async()=>assert.equal((await run('while(true){}')).status.id,5));
+test('no host globals available',async()=>{const r=await run('print(typeof process, typeof require, typeof fetch)');assert.equal(r.stdout,'undefined undefined undefined\n');});
+test('syntax error',async()=>assert.equal((await run('const = 1')).status.id,6));
