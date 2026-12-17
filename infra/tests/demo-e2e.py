@@ -155,7 +155,9 @@ def college(code):
 alpha,aid=college("ALPHA")
 beta,bid=college("BETA")
 student=client()
-req(student,"/signup",{"email":"candidate@example.test","password":"student-test-password","name":"College Candidate","collegeId":aid,"role":"SUPER_ADMIN"})
+req(student,"/signup",{"email":"candidate@example.test","password":"student-test-password","name":"College Candidate","collegeId":aid,"role":"SUPER_ADMIN"},400)
+req(student,"/me",expected=401)
+req(student,"/signup",{"email":"candidate@example.test","password":"student-test-password","name":"College Candidate","collegeId":aid})
 identity=req(student,"/me")
 assert identity["role"]=="STUDENT" and identity["membership"]["status"]=="Pending"
 rid=identity["membership"]["id"]
