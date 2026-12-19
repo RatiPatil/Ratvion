@@ -179,7 +179,17 @@ const {execFileSync}=require('node:child_process');
   await page.goto('http://localhost:3001/#login');
   await page.getByLabel('Email',{exact:true}).fill(address);
   await page.getByLabel('Password',{exact:true}).fill(password);
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  const submit=page.getByRole('button',{name:'Sign in',exact:true});
+  const login=page.waitForResponse(res=>res.url().endsWith('/api/simple/login'));
+  await submit.click();
+  const status=(await login).status();
+  if(status===429){
+   // API tests share this CI host's 12 logins/minute budget.
+   await page.getByText('Try again in one minute.',{exact:true}).waitFor();
+   console.log('PASS login rate limit feedback. Waiting for next window.');
+   await page.waitForTimeout(61000);
+   await submit.click();
+  }else if(status!==200)throw Error('Unexpected login status '+status);
   await page.getByRole('heading',{name:'Student requests'}).waitFor();
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Admin overflow');
   return page;
