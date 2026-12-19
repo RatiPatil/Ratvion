@@ -179,7 +179,17 @@ const {execFileSync}=require('node:child_process');
   await page.goto('http://localhost:3001/#login');
   await page.getByLabel('Email',{exact:true}).fill(address);
   await page.getByLabel('Password',{exact:true}).fill(password);
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  const submit=page.getByRole('button',{name:'Sign in',exact:true});
+  const login=page.waitForResponse(res=>res.url().endsWith('/api/simple/login'));
+  await submit.click();
+  const status=(await login).status();
+  if(status===429){
+   // API tests share this CI host's 12 logins/minute budget.
+   await page.getByText('Too many requests. Wait a minute and try again.',{exact:true}).waitFor();
+   console.log('PASS login rate limit feedback. Waiting for next window.');
+   await page.waitForTimeout(61000);
+   await submit.click();
+  }else if(status!==200)throw Error('Unexpected login status '+status);
   await page.getByRole('heading',{name:'Student requests'}).waitFor();
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Admin overflow');
   return page;
@@ -209,5 +219,34 @@ const {execFileSync}=require('node:child_process');
  await applicant.getByRole('button',{name:'Check status'}).click();
  await applicant.getByRole('heading',{name:'About you'}).waitFor();
  console.log('PASS shared login, admin onboarding, signup selection and campus approval');
+ // Simulate an unavailable mail relay in the disposable GitHub CI stack only.
+ if(process.env.GITHUB_ACTIONS==='true'){
+  const inboxService=action=>require('node:child_process').execFileSync('docker',['compose','-p','ratvion-demo','-f','compose.demo.yaml',action,'inbox']);
+  inboxService('stop');
+  try{
+   await owner.getByRole('button',{name:'Register college',exact:true}).click();
+   await owner.getByLabel('College name').fill("Test College's Campus");
+   await owner.getByLabel('College code').fill('202243');
+   await owner.getByLabel('City',{exact:true}).fill('Pune');
+   await owner.getByLabel('Administrator name').fill("College's Admin");
+   await owner.getByLabel('Administrator email').fill('west@example.test');
+   const register=owner.getByRole('button',{name:'Register and send invitation'});
+   await register.click();
+   await owner.getByText('This email is already registered.',{exact:true}).waitFor();
+   await owner.getByLabel('Administrator email').fill('manual@example.test');
+   await register.click();
+   await owner.getByText('College registered. Email unavailable.',{exact:true}).waitFor();
+   const link=await owner.getByLabel('Private setup link').inputValue();
+   if(!/^http:\/\/localhost:3001\/#reset=[a-f0-9]{64}$/.test(link))throw Error('Missing private link');
+   const activation=await browser.newPage();
+   await activation.goto(link);
+   await activation.getByLabel('Password',{exact:true}).fill('test-campus-password');
+   await activation.getByLabel('Confirm password',{exact:true}).fill('test-campus-password');
+   await activation.getByRole('button',{name:'Reset password',exact:true}).click();
+   await activation.getByText(/Password changed/).waitFor();
+   await signIn('manual@example.test','test-campus-password');
+   console.log('PASS duplicate email feedback and college registration through manual activation during SMTP outage');
+  }finally{inboxService('start')}
+ }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
