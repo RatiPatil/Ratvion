@@ -185,7 +185,7 @@ const {execFileSync}=require('node:child_process');
   const status=(await login).status();
   if(status===429){
    // API tests share this CI host's 12 logins/minute budget.
-   await page.getByText('Try again in one minute.',{exact:true}).waitFor();
+   await page.getByText('Too many requests. Wait a minute and try again.',{exact:true}).waitFor();
    console.log('PASS login rate limit feedback. Waiting for next window.');
    await page.waitForTimeout(61000);
    await submit.click();

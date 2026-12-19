@@ -16,6 +16,7 @@ async function api(path:string,body?:unknown){
  }
  const data=await r.json().catch(()=>null);
  if(!r.ok){
+  if(r.status===429)throw new UserNotice('Too many requests. Wait a minute and try again.');
   if(typeof data?.userMessage==='string' && (r.status<500||r.status===503))throw new UserNotice(data.userMessage);
   const hints:Record<number,string>={
    400:'Check the details you entered and try again.',
@@ -24,7 +25,6 @@ async function api(path:string,body?:unknown){
    404:'This item is unavailable. Refresh the page and try again.',
    409:'These details are already in use. Check your entries.',
    413:'This upload is too large. Choose a smaller file.',
-   429:'Too many requests. Wait a minute and try again.'
   };
   if(path==='/forgot'&&r.status>=500)throw new UserNotice('Password reset email is unavailable. Please try again later.');
   throw new UserNotice(hints[r.status]||(body===undefined?'Unable to load this page. Please try again shortly.':'We couldn’t confirm your changes. Refresh the page before trying again.'));
