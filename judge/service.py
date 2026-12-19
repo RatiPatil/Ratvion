@@ -36,10 +36,11 @@ def restrict(directory, compiling, java):
     os.setgid(uid)
     os.setuid(uid)
     os.umask(0o022)
+    # Compose caps processes per container. RLIMIT_NPROC would count unrelated containers sharing a UID.
     for key, value in [(resource.RLIMIT_CPU, 9 if compiling else 2),
                        (resource.RLIMIT_AS, (3072 if java else 512 if compiling else 256)*1024**2),
                        (resource.RLIMIT_NOFILE, 96), (resource.RLIMIT_CORE, 0),
-                       (resource.RLIMIT_NPROC, 48), (resource.RLIMIT_FSIZE, 8*1024**2 if compiling else LIMIT)]:
+                       (resource.RLIMIT_FSIZE, 8*1024**2 if compiling else LIMIT)]:
         resource.setrlimit(key, (value, value))
     policy = seccomp.SyscallFilter(defaction=seccomp.ALLOW)
     denied = ["socket", "connect", "bind", "listen", "accept", "accept4",
