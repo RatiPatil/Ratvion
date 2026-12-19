@@ -354,23 +354,85 @@ class SimpleController {
  @PostMapping("/draft") Map<String,Object> draft(@RequestBody Code c,HttpServletRequest req){mutation(req);User u=student(req);published(c.problemId);String language=language(c.language);if(c.source==null||c.source.length()>50000)throw fail(HttpStatus.BAD_REQUEST,"Invalid code");db.update("insert into app_v2.drafts(account_id,problem_id,source,language) values (?,?,?,?) on conflict(account_id,problem_id,language) do update set source=excluded.source,updated_at=now()",u.id,c.problemId,c.source,language);return Map.of("ok",true);}
  private String language(String lang){String l=lang==null?"javascript":lang;if(!Set.of("javascript","java","python","cpp").contains(l))throw fail(HttpStatus.BAD_REQUEST,"Unsupported language");return l;}
  private void published(UUID id){if(id==null||!Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from app_v2.problems where id=? and status='Published')",Boolean.class,id)))throw fail(HttpStatus.NOT_FOUND,"Problem unavailable");}
- private void executable(Code c){published(c.problemId);if(!language(c.language).equals("javascript"))throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Execution is not configured for this language");}
- @GetMapping("/languages") Map<String,Object> languages(HttpServletRequest req){student(req);return Map.of("editor",List.of("javascript","java","python","cpp"),"execution",List.of("javascript"));}
  private JsonNode execute(String code,String input,String expected){try{var payload=new HashMap<String,Object>();payload.put("language_id",63);payload.put("source_code",code);payload.put("stdin",input);payload.put("enable_network",false);payload.put("cpu_time_limit",2);if(expected!=null)payload.put("expected_output",expected);var r=http.send(HttpRequest.newBuilder(URI.create(runner+"/submissions?wait=true")).timeout(Duration.ofSeconds(7)).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException();return json.readTree(r.body());}catch(Exception e){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Code runner unavailable");}}
- private String verdict(int id){return switch(id){case 3->"Accepted";case 4->"Wrong answer";case 5->"Time limit";case 6->"Compilation error";case 11->"Runtime error";default->"Execution error";};}
- @PostMapping("/run") Map<String,Object> run(@RequestBody Code c,HttpServletRequest req){mutation(req);User u=student(req);executable(c);limit("run:"+u.id);String code=str(c.source,50000);String input=c.input==null?"":c.input;if(input.length()>20000)throw fail(HttpStatus.BAD_REQUEST,"Input too large");if(!judging.tryAcquire())throw fail(HttpStatus.TOO_MANY_REQUESTS,"Runner busy");try{var r=execute(code,input,null);return Map.of("verdict",verdict(r.path("status").path("id").asInt()),"output",r.path("stdout").asText(""),"error",r.path("stderr").asText(""));}finally{judging.release();}}
- @PostMapping("/run-samples") Map<String,Object> samples(@RequestBody Code c,HttpServletRequest req){
-  mutation(req);User u=student(req);executable(c);limit("run:"+u.id);String code=str(c.source,50000);
+ private String verdict(int id){return switch(id){case 3->"Accepted";case 4->"Wrong answer";case 5->"Time limit";case 6->"Compilation error";case 7->"Output limit";case 11->"Runtime error";default->"Execution error";};}
+ @Value("${ratvion.simple.native:}") String nativeUrl;
+ @GetMapping("/languages") Map<String,Object> languages(HttpServletRequest req){
+  student(req);
+  var enabled=new ArrayList<>(List.of("javascript"));
+  if(!nativeUrl.isBlank())try{
+   var response=http.send(HttpRequest.newBuilder(URI.create(nativeUrl+"/health")).timeout(Duration.ofSeconds(3)).GET().build(),HttpResponse.BodyHandlers.ofString());
+   if(response.statusCode()==200)json.readTree(response.body()).path("languages").forEach(node->enabled.add(node.asText()));
+  }catch(InterruptedException e){Thread.currentThread().interrupt();}catch(Exception ignored){}
+  return Map.of("editor",List.of("javascript","java","python","cpp"),"execution",enabled);
+ }
+ private record Output(int status,String stdout,String stderr,long ms){}
+ private List<Output> evaluate(Code c,String lang,List<String> inputs){
+  var outputs=new ArrayList<Output>();
+  if(lang.equals("javascript")){
+   for(String input:inputs){
+    long start=System.nanoTime();
+    var r=execute(c.source,input,null);
+    int status=r.path("status").path("id").asInt();
+    outputs.add(new Output(status,r.path("stdout").asText(""),r.path("stderr").asText(""),(System.nanoTime()-start)/1000000));
+    if(status!=3)break;
+   }
+   return outputs;
+  }
+  try{
+   var payload=Map.of("language",lang,"source",c.source,"inputs",inputs);
+   var request=HttpRequest.newBuilder(URI.create(nativeUrl+"/evaluate")).timeout(Duration.ofSeconds(50))
+     .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
+   var response=http.send(request,HttpResponse.BodyHandlers.ofString());
+   if(response.statusCode()==200){
+    for(var r:json.readTree(response.body()).path("results")){
+     outputs.add(new Output(r.path("status").asInt(),r.path("stdout").asText(""),r.path("stderr").asText(""),r.path("ms").asLong()));
+    }
+    if(!outputs.isEmpty() && (outputs.size()==inputs.size() || outputs.size()<inputs.size() && outputs.getLast().status!=3))return outputs;
+   }
+  }catch(InterruptedException e){Thread.currentThread().interrupt();}catch(Exception ignored){}
+  throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Compiler service unavailable. Check the judge container.");
+ }
+ private String normalized(String value){return value.replace("\r\n","\n").stripTrailing();}
+ @PostMapping("/run") Map<String,Object> run(@RequestBody Code c,HttpServletRequest req){return judge(c,req,"custom");}
+ @PostMapping("/run-samples") Map<String,Object> samples(@RequestBody Code c,HttpServletRequest req){return judge(c,req,"sample");}
+ @PostMapping("/submit") Map<String,Object> submit(@RequestBody Code c,HttpServletRequest req){return judge(c,req,"submit");}
+ private Map<String,Object> judge(Code c,HttpServletRequest req,String mode){
+  mutation(req);User u=student(req);published(c.problemId);
+  String lang=language(c.language);
+  if(c.source==null||c.source.isBlank()||c.source.length()>50000||c.source.indexOf(0)>=0)throw fail(HttpStatus.BAD_REQUEST,"Invalid source");
+  if(c.input!=null&&c.input.length()>20000)throw fail(HttpStatus.BAD_REQUEST,"Input too large");
+  limit("run:"+u.id);
   if(!judging.tryAcquire())throw fail(HttpStatus.TOO_MANY_REQUESTS,"Runner busy");
-  try{var cases=db.queryForList("select stdin,expected from app_v2.test_cases where problem_id=? and not hidden order by id",c.problemId);
-   if(cases.isEmpty())throw fail(HttpStatus.NOT_FOUND,"No public test cases");
-   List<Map<String,Object>> results=new ArrayList<>();int passed=0;String v="Accepted";
-   for(var t:cases){var r=execute(code,(String)t.get("stdin"),(String)t.get("expected"));String outcome=verdict(r.path("status").path("id").asInt());if(outcome.equals("Accepted"))passed++;else if(v.equals("Accepted"))v=outcome;
-    results.add(Map.of("verdict",outcome,"expected",t.get("expected"),"output",r.path("stdout").asText(""),"error",r.path("stderr").asText("")));}
-   return Map.of("verdict",v,"passed",passed,"total",cases.size(),"cases",results);
+  try{
+   if(mode.equals("custom")){
+    var r=evaluate(c,lang,List.of(c.input==null?"":c.input)).getFirst();
+    return Map.of("verdict",verdict(r.status),"output",r.stdout,"error",r.stderr,"ms",r.ms);
+   }
+   boolean submit=mode.equals("submit");
+   var cases=db.queryForList("select stdin,expected from app_v2.test_cases where problem_id=? and (? or not hidden) order by id",c.problemId,submit);
+   if(cases.isEmpty())throw fail(HttpStatus.NOT_FOUND,"No test cases");
+   var outputs=evaluate(c,lang,cases.stream().map(t->(String)t.get("stdin")).toList());
+   List<Map<String,Object>> results=new ArrayList<>();
+   int passed=0,status=3;long ms=0;
+   for(int i=0;i<outputs.size();i++){
+    var r=outputs.get(i);ms+=r.ms;
+    String expected=(String)cases.get(i).get("expected");
+    int outcome=r.status==3&&!normalized(r.stdout).equals(normalized(expected))?4:r.status;
+    if(outcome==3)passed++;else if(status==3)status=outcome;
+    if(!submit)results.add(Map.of("verdict",verdict(outcome),"expected",expected,"output",r.stdout,"error",r.stderr,"ms",r.ms));
+    if(submit&&outcome!=3)break;
+   }
+   String v=verdict(status);
+   if(!submit)return Map.of("verdict",v,"passed",passed,"total",cases.size(),"cases",results,"ms",ms);
+   int score=passed;
+   tx.executeWithoutResult(transaction->{
+    db.update("insert into app_v2.submissions(account_id,problem_id,source,verdict,passed,total,language) values (?,?,?,?,?,?,?)",u.id,c.problemId,c.source,v,score,cases.size(),lang);
+    draft(c,req);
+   });
+   return Map.of("verdict",v,"passed",score,"total",cases.size(),"ms",ms,"error",status==6&&!lang.equals("javascript")?outputs.getFirst().stderr:"");
   }finally{judging.release();}
  }
- @PostMapping("/submit") Map<String,Object> submit(@RequestBody Code c,HttpServletRequest req){mutation(req);User u=student(req);executable(c);limit("run:"+u.id);String code=str(c.source,50000);if(!judging.tryAcquire())throw fail(HttpStatus.TOO_MANY_REQUESTS,"Runner busy");try{var cases=db.queryForList("select stdin,expected from app_v2.test_cases where problem_id=? order by id",c.problemId);if(cases.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Problem not found");int passed=0;String v="Accepted";for(var t:cases){var result=execute(code,(String)t.get("stdin"),(String)t.get("expected"));String resultV=verdict(result.path("status").path("id").asInt());if(resultV.equals("Accepted"))passed++;else{v=resultV;break;}}db.update("insert into app_v2.submissions(account_id,problem_id,source,verdict,passed,total) values (?,?,?,?,?,?)",u.id,c.problemId,code,v,passed,cases.size());draft(c,req);return Map.of("verdict",v,"passed",passed,"total",cases.size());}finally{judging.release();}}
  @GetMapping("/drives") List<Map<String,Object>> drives(HttpServletRequest req){User u=student(req);return db.queryForList("select d.*,a.status from app_v2.drives d left join app_v2.applications a on a.drive_id=d.id and a.account_id=? where d.deadline>=current_date or a.id is not null order by d.deadline",u.id);}
  @PostMapping("/drives/{id}/apply") Map<String,Object> apply(@PathVariable UUID id,HttpServletRequest req){mutation(req);User u=student(req);int n=db.update("insert into app_v2.applications(account_id,drive_id) select ?,id from app_v2.drives where id=? and deadline>=current_date on conflict(account_id,drive_id) do nothing",u.id,id);if(n==0)throw fail(HttpStatus.CONFLICT,"Already applied or drive closed");return Map.of("ok",true);}
  @GetMapping("/admin") Map<String,Object> overview(HttpServletRequest req){admin(req);return Map.of("students",db.queryForList("select a.id,a.email,p.name,p.college,p.course,p.onboarding_complete from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id where a.role='STUDENT' order by a.created_at desc"),"drives",db.queryForList("select * from app_v2.drives order by created_at desc"),"applications",db.queryForList("select a.id,a.status,p.name,d.title,d.company from app_v2.applications a join app_v2.profiles p on p.account_id=a.account_id join app_v2.drives d on d.id=a.drive_id order by a.created_at desc"),"problems",db.queryForList("select id,title,difficulty,status from app_v2.problems order by created_at desc"));}

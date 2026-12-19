@@ -51,10 +51,10 @@ assert req(s,"/submit",{"problemId":p["id"],"source":code})["verdict"]=="Accepte
 assert req(s,"/submit",{"problemId":p["id"],"source":"print(999)"})["verdict"]=="Wrong answer"
 assert req(s,"/dashboard")["solved"]==1
 assert req(s,"/problems/"+p["id"])["draft"]=="print(999)"
-assert req(s,"/languages")["execution"]==["javascript"]
+assert set(req(s,"/languages")["execution"])=={"javascript","java","python","cpp"}
 req(s,"/draft",{"problemId":p["id"],"source":"public class Main {}","language":"java"})
 assert {x["language"]:x["source"] for x in req(s,"/problems/"+p["id"])["drafts"]}=={"javascript":"print(999)","java":"public class Main {}"}
-req(s,"/run",{"problemId":p["id"],"source":"public class Main {}","language":"java"},expected=503)
+req(s,"/run",{"problemId":p["id"],"source":"x","language":"unsupported"},expected=400)
 payload={"title":"Test lifecycle","difficulty":"Easy","topic":"Math","statement":"Print number","inputFormat":"One integer","outputFormat":"One integer","constraints":"1-10","hints":"Use input","editorial":"Read and print","tests":[{"input":"1","expected":"1","hidden":False},{"input":"9","expected":"9","hidden":True}]}
 req(s,"/admin/problems",payload,expected=403)
 pid=req(a,"/admin/problems",payload)["id"]
@@ -177,3 +177,27 @@ assert finish(student,profile)["college"]=="Campus BETA"
 assert req(beta,"/admissions")["requests"][0]["status"]=="Approved"
 assert len(req(a,"/admissions")["requests"])==2
 print("PASS college provisioning, tenant isolation, rejection, reapplication and super admin approval")
+
+def judge(lang,source,endpoint="/submit"):
+    return req(student,endpoint,{"language":lang,"source":source,"problemId":p["id"],"input":"3 5\n"})
+
+solutions={
+    "java":"public class Main { public static void main(String[] args){ var s = new java.util.Scanner(System.in); System.out.println(s.nextInt()+s.nextInt()); }}",
+    "cpp":"#include <iostream>\nint main(){int a,b;std::cin>>a>>b; std::cout<<a+b;}",
+    "python":"print(sum(map(int,input().split())))"
+}
+for lang,source in solutions.items():
+    result=judge(lang,source)
+    assert result["verdict"]=="Accepted" and result["passed"]==result["total"],(lang,result)
+    assert not {"cases","output","expected"}.intersection(result)
+history=req(student,"/problems/"+p["id"])
+assert {x["language"] for x in history["submissions"]}==set(solutions)
+assert {x["language"]:x["source"] for x in history["drafts"]}==solutions
+assert judge("python","print(8)")["verdict"]=="Wrong answer"
+assert judge("java","public class Main {")["verdict"]=="Compilation error"
+assert judge("python","raise ValueError()","/run")["verdict"]=="Runtime error"
+assert judge("python","while True: pass","/run")["verdict"]=="Time limit"
+assert judge("python","print('a'*20000)","/run")["verdict"]=="Output limit"
+assert judge("python","import socket; socket.socket()","/run")["verdict"]=="Runtime error"
+assert judge("python",solutions["python"],"/run")["output"].strip()=="8"
+print("PASS compilers, isolation, limits, language history and hidden tests")
