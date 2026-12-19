@@ -3,7 +3,35 @@ import {useEffect,useState, type FormEvent, type CSSProperties} from 'react';
 import dynamic from 'next/dynamic';
 const Editor=dynamic(()=>import('./[portal]/arena-editor'),{ssr:false});
 type R=Record<string,any>;
-async function api(path:string,body?:unknown){const r=await fetch('/api/simple'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Ratvion-Request':'ratvion'},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});if(!r.ok){const data=await r.json().catch(()=>({}));throw new Error(data.message||data.error||(r.status===401?'Sign in required':r.status===503?'Code runner unavailable':'Request failed ('+r.status+')'));}return r.json();}
+class UserNotice extends Error {}
+function explain(e:unknown){
+ return e instanceof UserNotice?e.message:'Something went wrong. Please try again.';
+}
+async function api(path:string,body?:unknown){
+ let r:Response;
+ try{
+  r=await fetch('/api/simple'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Ratvion-Request':'ratvion'},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});
+ }catch{
+  throw new UserNotice('Unable to connect. Check your connection and try again.');
+ }
+ const data=await r.json().catch(()=>null);
+ if(!r.ok){
+  if(typeof data?.userMessage==='string' && (r.status<500||r.status===503))throw new UserNotice(data.userMessage);
+  const hints:Record<number,string>={
+   400:'Check the details you entered and try again.',
+   401:path==='/login'?'Incorrect email or password.':'Please sign in again.',
+   403:'You do not have access to this action.',
+   404:'This item is unavailable. Refresh the page and try again.',
+   409:'These details are already in use. Check your entries.',
+   413:'This upload is too large. Choose a smaller file.',
+   429:'Too many requests. Wait a minute and try again.'
+  };
+  if(path==='/forgot'&&r.status>=500)throw new UserNotice('Password reset email is unavailable. Please try again later.');
+  throw new UserNotice(hints[r.status]||(body===undefined?'Unable to load this page. Please try again shortly.':'We couldn’t confirm your changes. Refresh the page before trying again.'));
+ }
+ if(data===null)throw new UserNotice('The service is taking longer than expected. Please try again shortly.');
+ return data;
+}
 const fields=(e:FormEvent<HTMLFormElement>)=>Object.fromEntries(new FormData(e.currentTarget));
 const starter='// Read input from stdin and print your answer.\nconst input = stdin.trim().split(/\\s+/);\n';
 const templates:Record<string,string>={javascript:starter,java:'import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n    }\n}\n',python:'# Read input using input()\n',cpp:'#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}\n'};
@@ -76,7 +104,7 @@ function JoinCollege({update}:{update:(m:R)=>void}){
  const [busy,setBusy]=useState(false),[error,fail]=useState('');
  return <details className="panel joinCollege"><summary>Join a registered college</summary>
  <p>Your profile will be preserved. Workspace access pauses until approval.</p>
- <form onSubmit={async e=>{e.preventDefault();setBusy(true);try{update(await api('/membership',fields(e)))}catch(e){fail(String(e))}finally{setBusy(false)}}}>
+ <form onSubmit={async e=>{e.preventDefault();setBusy(true);try{update(await api('/membership',fields(e)))}catch(e){fail(explain(e))}finally{setBusy(false)}}}>
  <CollegeField required/>{error&&<ErrorText error={error}/>}<button className="primary" disabled={busy}>Request approval</button></form></details>
 }
 function Membership({me,setMe,logout}:{me:R,setMe:(m:R)=>void,logout:()=>void}){
@@ -84,7 +112,7 @@ function Membership({me,setMe,logout}:{me:R,setMe:(m:R)=>void,logout:()=>void}){
  const m=me.membership,pending=m.status==='Pending';
  async function refresh(body?:R){
   wait(true);fail('');
-  try{setMe(await (body?api('/membership',body):api('/me')))}catch(e){fail(String(e))}finally{wait(false)}
+  try{setMe(await (body?api('/membership',body):api('/me')))}catch(e){fail(explain(e))}finally{wait(false)}
  }
  return <main className="auth"><Logo/><section className="panel joinStatus">
  <small className="eyebrow">College registration</small>
@@ -101,9 +129,15 @@ function AdminWorkspace({me,page,go}:{me:R,page:string,go:(p:string)=>void}){
  const {data,error,reload}=useData('/admissions');
  const [search,filter]=useState(''),[college,choose]=useState(''),[status,setStatus]=useState(page==='Students'?'Approved':'Pending');
  const [form,create]=useState(false),[reject,select]=useState(''),[busy,wait]=useState(false),[err,fail]=useState(''),[note,notify]=useState('');
+ const [link,setLink]=useState(''),[copyStatus,setCopyStatus]=useState('');
  async function send(url:string,d:R,message:string){
   wait(true);fail('');notify('');
-  try{await api(url,d);notify(message);select('');create(false);await reload()}catch(e){fail(String(e))}finally{wait(false)}
+  try{
+   const result=await api(url,d);
+   setLink(result.activationPath?window.location.origin+result.activationPath:'');
+   setCopyStatus('');
+   notify(result.delivery==='manual'?(url.endsWith('/invite')?'New setup link created. Email unavailable.':'College registered. Email unavailable.'):message);
+   select('');create(false);await reload()}catch(e){fail(explain(e))}finally{wait(false)}
  }
  if(!data)return error?<><ErrorText error={error}/><button className="secondary" onClick={reload}>Retry</button></>:<p>Loading administration…</p>;
  const colleges:R[]=data.colleges,requests:R[]=data.requests;
@@ -112,10 +146,17 @@ function AdminWorkspace({me,page,go}:{me:R,page:string,go:(p:string)=>void}){
  const visible=requests.filter(r=>(!college||r.college_id===college)&&r.status===status&&match([r.name,r.email,r.college,r.code].join(' ')));
  const head=page==='Dashboard'?(all?'College administration':me.college):page;
  return <div className="admission">
- <header><div><small className="eyebrow">{all?'Super Admin':'College Admin'} · {me.name}</small><h1>{head}</h1></div>
- <div><button className="secondary" onClick={()=>reload().catch(e=>fail(String(e)))}>Refresh</button>
- {all&&['Dashboard','Colleges'].includes(page)&&<button className="primary" onClick={()=>{create(!form);notify('');fail('')}}>{form?'Cancel':'Register college'}</button>}</div></header>
- {note&&<p role="status" className="profileNotice">{note}</p>}{(error||err)&&<ErrorText error={error||err}/>}
+ <header><div><small className="eyebrow">{all?'Super Admin':'College Admin'}{me.name?.toLowerCase()!==(all?'super admin':'college admin')?' · '+me.name:''}</small><h1>{head}</h1></div>
+ <div><button className="secondary" onClick={()=>reload().catch(e=>fail(explain(e)))}>Refresh</button>
+ {all&&['Dashboard','Colleges'].includes(page)&&<button className="primary" onClick={()=>{create(!form);setLink('');notify('');fail('')}}>{form?'Cancel':'Register college'}</button>}</div></header>
+ {note&&<p role="status" className="profileNotice">{note}</p>}{all&&link&&<section className="panel" aria-label="Private invitation">
+  <h2>Share the setup link</h2>
+  <p>Send this link privately to the college administrator. It works once within 24 hours.</p>
+  <input aria-label="Private setup link" readOnly value={link} onFocus={e=>e.target.select()} style={{width:'100%',minWidth:0,marginBottom:12}}/>
+  <button className="primary" onClick={async()=>{try{await navigator.clipboard.writeText(link);setCopyStatus('Link copied.')}catch{setCopyStatus('Select the link above and copy it manually.')}}}>Copy link</button>{' '}
+  <button className="secondary" onClick={()=>{setLink('');notify('')}}>Dismiss</button>
+  <span role="status">{copyStatus}</span>
+ </section>}{(error||err)&&<ErrorText error={error||err}/>}
  {all&&form&&<form className="panel enroll" onSubmit={e=>{e.preventDefault();send('/admin/colleges',fields(e),'College registered. A setup link was sent to the administrator.') }}>
  <h2>Register college</h2>
  <Field label="College name" name="name" maxLength={160} required/>
@@ -186,11 +227,11 @@ export default function App(){
  e.preventDefault();setBusy(true);setError('');setNotice('');
  const d=fields(e);
  try{
- if(signup&&!String(d.name).trim())throw Error('Enter your full name.');
+ if(signup&&!String(d.name).trim())throw new UserNotice('Enter your full name.');
  if(signup||reset){
   const password=String(d.password);
-  if(!password.trim()||Array.from(password).length<8||new TextEncoder().encode(password).length>72)throw Error('Use at least 8 characters and no more than 72 UTF-8 bytes.');
-  if(d.password!==d.confirm)throw Error('Passwords must match.');
+  if(!password.trim()||Array.from(password).length<8||new TextEncoder().encode(password).length>72)throw new UserNotice('Use at least 8 characters and no more than 72 UTF-8 bytes.');
+  if(d.password!==d.confirm)throw new UserNotice('Passwords must match.');
   delete d.confirm;
   if(!d.collegeId)delete d.collegeId;
  }
@@ -200,8 +241,8 @@ export default function App(){
  const user=await api('/me');setMe(user);
  const dest=sessionStorage.getItem('destination');sessionStorage.removeItem('destination');
  setPage(user.role==='STUDENT'?(sessionStorage.getItem('practice')?'Coding':dest||'Dashboard'):'Dashboard');
- }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
- async function logout(){try{await api('/logout',{});setMe(null);open('login');sessionStorage.removeItem('practice');sessionStorage.removeItem('resume');changePage('Dashboard')}catch(e){setError(String(e))}}
+ }catch(e){setError(explain(e))}finally{setBusy(false)}}
+ async function logout(){try{await api('/logout',{});setMe(null);open('login');sessionStorage.removeItem('practice');sessionStorage.removeItem('resume');changePage('Dashboard')}catch(e){setError(explain(e))}}
  if(loading)return <main className="center"><Logo/></main>;
  if(!me&&mode==='home')return <Home open={open}/>;
  if(!me)return <main className="auth entry"><div className="entryStory"><button className="brand-button" aria-label="Home" onClick={()=>open('home')}><Logo/></button>
@@ -329,7 +370,7 @@ function ProfileForm({me,onSaved,onboarding=false}:{me:R,onSaved:(r:R)=>void,onb
     const result=await api('/setup/finish',{values:v,confirmed:direct||confirmed});
     onSaved(result);edit(false);done(true);confirm(false)
    }
-  }catch(err){fail(err instanceof Error?err.message:'Unable to save. Please retry.')}finally{wait(false)}
+  }catch(err){fail(explain(err))}finally{wait(false)}
  }
  const summary=<div className="summaryGrid">{groups.map((group,i)=><section key={i}><h3>{titles[i]}<button className="text-button" type="button" onClick={()=>go(i)}>Edit</button></h3>
  {group.map(([k,label])=>{const value=v[k]==='Other'?v[k+'Other']:Array.isArray(v[k])?v[k].join(', '):v[k];return value?<div key={k}><small>{label}</small><span>{value}</span></div>:null})}</section>)}</div>;
@@ -371,7 +412,7 @@ function ProfileForm({me,onSaved,onboarding=false}:{me:R,onSaved:(r:R)=>void,onb
  <button type="submit" className="primary" disabled={busy||(step===1&&!offices.length)}>{busy?'Saving…':direct?'Save changes':step===5?onboarding?'Finish setup':'Save profile':'Continue'}</button></div>
  </form>
 }
-function useData(path:string){const [data,setData]=useState<any>(null),[error,setError]=useState('');async function reload(){try{setData(await api(path));setError('');}catch(e){setError(String(e));}}useEffect(()=>{let active=true;api(path).then(x=>{if(active)setData(x)}).catch(e=>{if(active)setError(String(e))});return()=>{active=false}},[path]);return {data,error,reload}}
+function useData(path:string){const [data,setData]=useState<any>(null),[error,setError]=useState('');async function reload(){try{setData(await api(path));setError('');}catch(e){setError(explain(e));}}useEffect(()=>{let active=true;api(path).then(x=>{if(active)setData(x)}).catch(e=>{if(active)setError(explain(e))});return()=>{active=false}},[path]);return {data,error,reload}}
 function Dashboard({me,go}:{me:R,go:(n:string)=>void}){
  const {data,error}=useData('/dashboard');
  const recent=data?.recent?.[0],percent=completion(me);
@@ -398,10 +439,10 @@ function Workspace({id,close,initial}:{id:string,initial:string,close:()=>void})
  useEffect(()=>{if(data&&!initialized){setDrafts(Object.fromEntries((data.drafts||[]).map((d:R)=>[d.language,d.source])));setCode((data.drafts||[]).find((d:R)=>d.language===initial)?.source??templates[initial]);setInput(data.examples[0]?.stdin||'');setInitialized(true);}},[data,initialized]);
  async function save(){await api('/draft',{problemId:id,source:code,language:lang});setMessage('Saved');}
  useEffect(()=>{if(!initialized)return;setMessage('Unsaved');const t=setTimeout(()=>{api('/draft',{problemId:id,source:code,language:lang}).then(()=>setMessage('Saved')).catch(()=>setMessage('Not saved'));},650);return()=>clearTimeout(t);},[code,initialized,id,lang]);
- async function execute(kind:'sample'|'custom'|'submit'){showPane('Tests');setBusy(true);setErr('');setResult(null);setConsoleTab(kind==='submit'?'Submission':'Results');try{await save();setResult(await api(kind==='submit'?'/submit':kind==='sample'?'/run-samples':'/run',{problemId:id,source:code,input,language:lang}));if(kind==='submit')reload();}catch(e){setErr(String(e));}finally{setBusy(false);}}
+ async function execute(kind:'sample'|'custom'|'submit'){showPane('Tests');setBusy(true);setErr('');setResult(null);setConsoleTab(kind==='submit'?'Submission':'Results');try{await save();setResult(await api(kind==='submit'?'/submit':kind==='sample'?'/run-samples':'/run',{problemId:id,source:code,input,language:lang}));if(kind==='submit')reload();}catch(e){setErr(explain(e));}finally{setBusy(false);}}
  if(error)return <><button className="secondary" onClick={close}>Back</button><ErrorText error={error}/></>;
  if(!data||!initialized)return <p>Loading problem…</p>;
- return <div className="solve-workspace" data-pane={pane}><div className="solve-bar"><button className="solve-quiet" onClick={async()=>{try{await save();close();}catch(e){setErr(String(e));}}}>← Problems</button><span className="solve-divider"/><strong>{data.title}</strong><span className="solve-save" role="status">{message}</span><label className="split-control">Panel width<input aria-label="Description panel width" type="range" min="30" max="60" value={split} onChange={e=>setSplit(Number(e.target.value))}/></label><button className="solve-quiet fullEditor" onClick={()=>setExpanded(!expanded)}>{expanded?'Show problem':'Expand editor'}</button></div>
+ return <div className="solve-workspace" data-pane={pane}><div className="solve-bar"><button className="solve-quiet" onClick={async()=>{try{await save();close();}catch(e){setErr(explain(e));}}}>← Problems</button><span className="solve-divider"/><strong>{data.title}</strong><span className="solve-save" role="status">{message}</span><label className="split-control">Panel width<input aria-label="Description panel width" type="range" min="30" max="60" value={split} onChange={e=>setSplit(Number(e.target.value))}/></label><button className="solve-quiet fullEditor" onClick={()=>setExpanded(!expanded)}>{expanded?'Show problem':'Expand editor'}</button></div>
  <div className="paneSwitch" role="group" aria-label="Practice panels">{['Problem','Code','Tests'].map(p=><button key={p} aria-pressed={pane===p} onClick={()=>showPane(p)}>{p}</button>)}</div>
  <div className={'solve-grid '+(expanded?'expanded':'')} style={{'--description-width':split+'%'} as CSSProperties}>
  <section className="solve-card solve-description"><div className="solve-tabs" role="tablist" aria-label="Problem details">{['Description','Editorial','Submissions'].map(t=><button role="tab" aria-selected={tab===t} key={t} onClick={()=>setTab(t)}>{t}</button>)}</div><div className="solve-scroll" key={tab}>{tab==='Description'?<><h2>{data.title}</h2><div className="chips"><span className={'level '+data.difficulty.toLowerCase()}>{data.difficulty}</span><span>{data.topic}</span></div><h3>Problem statement</h3><p className="statement">{data.statement}</p><h3>Input</h3><p>{data.input_format}</p><h3>Output</h3><p>{data.output_format}</p><h3>Examples</h3>{data.examples.map((x:R,i:number)=><div className="sample-block" key={i}><span>Example {i+1} · Input</span><pre>{x.stdin}</pre><span>Expected output</span><pre>{x.expected}</pre><button className="solve-quiet" onClick={()=>{setInput(x.stdin);setConsoleTab('Custom input');showPane('Tests');}}>Use as custom input</button></div>)}<h3>Constraints</h3><p>{data.constraints_text}</p>{data.hints&&<details><summary>Hint</summary><p>{data.hints}</p></details>}</>:tab==='Editorial'?<><h2>Editorial</h2><p>{data.editorial||'No editorial available before solving.'}</p></>:<><h2>Submissions</h2>{data.submissions.length?data.submissions.map((s:R)=><div className="submission" key={s.id}><strong className={s.verdict==='Accepted'?'solved':''}>{s.verdict}</strong><span>{s.passed}/{s.total} · {names[s.language]||'JavaScript'}</span></div>):<p>No submissions yet.</p>}</>}</div></section>
@@ -410,10 +451,10 @@ function Workspace({id,close,initial}:{id:string,initial:string,close:()=>void})
  onPointerMove={e=>{if(!e.currentTarget.hasPointerCapture(e.pointerId))return;const box=e.currentTarget.parentElement!.getBoundingClientRect();setSplit(Math.max(30,Math.min(60,Math.round((e.clientX-box.left)*100/box.width))))}}
  onDoubleClick={()=>setSplit(43)}
  onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setSplit(Math.min(60,Math.max(30,split+(e.key==='ArrowLeft'?-2:2))))}}}/>}
- <div className="solve-right"><section className="solve-card solve-editor"><div className="solve-tool"><span className="codeHeading"><Icon/> Code</span><select className="language-select" aria-label="Programming language" value={lang} disabled={busy} onChange={async e=>{const next=e.target.value;try{await save();setDrafts(d=>({...d,[lang]:code}));setCode(drafts[next]??templates[next]);setLang(next);setResult(null);setErr('');}catch(e){setErr(String(e));}}}>{Object.entries(names).map(([key,name])=><option value={key} key={key}>{name}</option>)}</select><div className="solve-tool-actions"><button className="solve-quiet" onClick={()=>setTheme(theme==='vs-dark'?'light':'vs-dark')}>{theme==='vs-dark'?'Light theme':'Dark theme'}</button><button className="solve-quiet" onClick={async()=>{try{await navigator.clipboard.writeText(code);setMessage('Copied');}catch{setErr('Clipboard unavailable');}}}>Copy</button><button className="solve-quiet" onClick={()=>{if(window.confirm('Reset your code to the starter template?'))setCode(templates[lang]);}}>Reset</button><button className="solve-quiet" onClick={()=>setPlain(!plain)}>{plain?'Code editor':'Plain text'}</button></div></div><div className={'solve-code '+(theme==='light'?'is-light':'')}>{plain?<textarea className="code-text" aria-label="Source code" value={code} onChange={e=>setCode(e.target.value)} spellCheck={false}/>:<Editor value={code} language={lang} onChange={setCode} height="100%" theme={theme}/>}</div></section>
- <section className="solve-card solve-console"><div className="solve-tabs" role="tablist" aria-label="Execution results">{['Test cases','Custom input','Results','Submission'].map(t=><button role="tab" aria-selected={consoleTab===t} key={t} onClick={()=>setConsoleTab(t)}>{t}</button>)}</div><div key={consoleTab} className="solve-console-body" aria-live="polite">{consoleTab==='Test cases'?data.examples.map((x:R,i:number)=><div className="sample-block compact" key={i}><div><span>Case {i+1} · Input</span><pre>{x.stdin}</pre></div><div><span>Expected</span><pre>{x.expected}</pre></div></div>):consoleTab==='Custom input'?<label>Test input<textarea aria-label="Test input" rows={3} value={input} onChange={e=>setInput(e.target.value)}/></label>:busy?<p>Processing…</p>:result?<><strong className={result.verdict==='Accepted'?'solved':''}>{result.verdict}</strong>{result.ms!==undefined&&<small> · {result.ms} ms</small>}{result.total!==undefined&&result.error&&<pre>{result.error}</pre>}{result.total!==undefined&&<p>{result.passed} / {result.total} tests passed</p>}{result.cases?.map((c:R,i:number)=><div className="case-result" key={i}><strong>Case {i+1} · {c.verdict}</strong><span>Expected</span><pre>{c.expected}</pre><span>Actual</span><pre>{[c.output,c.error].filter(Boolean).join('\n')||'(No output)'}</pre></div>)}{result.total===undefined&&<pre>{[result.output,result.error].filter(Boolean).join('\n')||'(No output)'}</pre>}</>:<p className="muted">No result yet.</p>}{err&&<ErrorText error={err}/>}</div></section><div className="solve-actions">{pane==='Code'&&err&&<span className="mobileError">{err}</span>}{!canRun&&<span className="exec-note">{capabilities?'Runner unavailable':'Checking runner…'} <button onClick={()=>retryRunner()}>Retry</button></span>}<button className="secondary" onClick={()=>save().catch(e=>setErr(String(e)))} disabled={busy}>Save</button><button className="secondary" onClick={()=>execute(consoleTab==='Custom input'?'custom':'sample')} disabled={busy||!canRun||!code.trim()}>Run code</button><button className="primary" onClick={()=>execute('submit')} disabled={busy||!canRun||!code.trim()}>{busy?'Processing…':'Submit'}</button></div></div></div></div>
+ <div className="solve-right"><section className="solve-card solve-editor"><div className="solve-tool"><span className="codeHeading"><Icon/> Code</span><select className="language-select" aria-label="Programming language" value={lang} disabled={busy} onChange={async e=>{const next=e.target.value;try{await save();setDrafts(d=>({...d,[lang]:code}));setCode(drafts[next]??templates[next]);setLang(next);setResult(null);setErr('');}catch(e){setErr(explain(e));}}}>{Object.entries(names).map(([key,name])=><option value={key} key={key}>{name}</option>)}</select><div className="solve-tool-actions"><button className="solve-quiet" onClick={()=>setTheme(theme==='vs-dark'?'light':'vs-dark')}>{theme==='vs-dark'?'Light theme':'Dark theme'}</button><button className="solve-quiet" onClick={async()=>{try{await navigator.clipboard.writeText(code);setMessage('Copied');}catch{setErr('Clipboard unavailable');}}}>Copy</button><button className="solve-quiet" onClick={()=>{if(window.confirm('Reset your code to the starter template?'))setCode(templates[lang]);}}>Reset</button><button className="solve-quiet" onClick={()=>setPlain(!plain)}>{plain?'Code editor':'Plain text'}</button></div></div><div className={'solve-code '+(theme==='light'?'is-light':'')}>{plain?<textarea className="code-text" aria-label="Source code" value={code} onChange={e=>setCode(e.target.value)} spellCheck={false}/>:<Editor value={code} language={lang} onChange={setCode} height="100%" theme={theme}/>}</div></section>
+ <section className="solve-card solve-console"><div className="solve-tabs" role="tablist" aria-label="Execution results">{['Test cases','Custom input','Results','Submission'].map(t=><button role="tab" aria-selected={consoleTab===t} key={t} onClick={()=>setConsoleTab(t)}>{t}</button>)}</div><div key={consoleTab} className="solve-console-body" aria-live="polite">{consoleTab==='Test cases'?data.examples.map((x:R,i:number)=><div className="sample-block compact" key={i}><div><span>Case {i+1} · Input</span><pre>{x.stdin}</pre></div><div><span>Expected</span><pre>{x.expected}</pre></div></div>):consoleTab==='Custom input'?<label>Test input<textarea aria-label="Test input" rows={3} value={input} onChange={e=>setInput(e.target.value)}/></label>:busy?<p>Processing…</p>:result?<><strong className={result.verdict==='Accepted'?'solved':''}>{result.verdict}</strong>{result.ms!==undefined&&<small> · {result.ms} ms</small>}{result.total!==undefined&&result.error&&<pre>{result.error}</pre>}{result.total!==undefined&&<p>{result.passed} / {result.total} tests passed</p>}{result.cases?.map((c:R,i:number)=><div className="case-result" key={i}><strong>Case {i+1} · {c.verdict}</strong><span>Expected</span><pre>{c.expected}</pre><span>Actual</span><pre>{[c.output,c.error].filter(Boolean).join('\n')||'(No output)'}</pre></div>)}{result.total===undefined&&<pre>{[result.output,result.error].filter(Boolean).join('\n')||'(No output)'}</pre>}</>:<p className="muted">No result yet.</p>}{err&&<ErrorText error={err}/>}</div></section><div className="solve-actions">{pane==='Code'&&err&&<span className="mobileError">{err}</span>}{!canRun&&<span className="exec-note">{capabilities?'Runner unavailable':'Checking runner…'} <button onClick={()=>retryRunner()}>Retry</button></span>}<button className="secondary" onClick={()=>save().catch(e=>setErr(explain(e)))} disabled={busy}>Save</button><button className="secondary" onClick={()=>execute(consoleTab==='Custom input'?'custom':'sample')} disabled={busy||!canRun||!code.trim()}>Run code</button><button className="primary" onClick={()=>execute('submit')} disabled={busy||!canRun||!code.trim()}>{busy?'Processing…':'Submit'}</button></div></div></div></div>
 }
-function Admin({page}:{page:string}){const {data,error,reload}=useData('/admin');const [err,setErr]=useState(''),[busy,setBusy]=useState(false),[form,setForm]=useState(false);useEffect(()=>{setForm(false);setErr('');},[page]);async function send(path:string,body:unknown){setBusy(true);setErr('');try{await api(path,body);setForm(false);await reload();}catch(e){setErr(String(e));}finally{setBusy(false);}}
+function Admin({page}:{page:string}){const {data,error,reload}=useData('/admin');const [err,setErr]=useState(''),[busy,setBusy]=useState(false),[form,setForm]=useState(false);useEffect(()=>{setForm(false);setErr('');},[page]);async function send(path:string,body:unknown){setBusy(true);setErr('');try{await api(path,body);setForm(false);await reload();}catch(e){setErr(explain(e));}finally{setBusy(false);}}
  if(!data)return <p>{error||'Loading…'}</p>;return <><div className="page-heading"><h1>{page==='Dashboard'?'Super Admin':page==='Coding'?'Problem library':'Student directory'}</h1>{page==='Coding'&&<button className="primary" onClick={()=>setForm(!form)}>{form?'Cancel':page==='Coding'?'New problem':'New drive'}</button>}</div>{err&&<ErrorText error={err}/>}
  {page==='Dashboard'&&<div className="metrics">{[['Students',data.students.length],['Problems',data.problems.length]].map(([l,v])=><div className="panel metric" key={l}><span>{l}</span><strong>{v}</strong></div>)}</div>}
  {page==='Students'&&<SimpleTable headers={['Name','Email','College','Course','Onboarding']} rows={data.students.map((s:R)=>[s.name,s.email,s.college,s.course,s.onboarding_complete?'Complete':'Pending'])}/>}
@@ -422,9 +463,9 @@ function Admin({page}:{page:string}){const {data,error,reload}=useData('/admin')
 function ProblemManager({problems,create,onClose,reload}:{problems:R[];create:boolean;onClose:()=>void;reload:()=>Promise<void>}){
  const [editing,setEditing]=useState<R|null>(null),[tests,setTests]=useState<R[]>([{input:'',expected:'',hidden:false},{input:'',expected:'',hidden:true}]),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  useEffect(()=>{if(create){setEditing(null);setTests([{input:'',expected:'',hidden:false},{input:'',expected:'',hidden:true}]);setErr('');}},[create]);
- async function edit(id:string){setBusy(true);setErr('');try{const p=await api('/admin/problems/'+id);setEditing(p);setTests(p.tests);onClose();}catch(e){setErr(String(e));}finally{setBusy(false);}}
- async function change(p:R,status:string){if(!window.confirm(status+' this problem?'))return;setBusy(true);setErr('');try{await api('/admin/problems/'+p.id+'/status',{status});await reload();setNotice('Problem '+status.toLowerCase());}catch(e){setErr(String(e));}finally{setBusy(false);}}
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setErr('');try{await api(editing?'/admin/problems/'+editing.id+'/edit':'/admin/problems',{...fields(e),tests});setEditing(null);onClose();await reload();setNotice('Draft saved. Publish when ready.');}catch(e){setErr(String(e));}finally{setBusy(false);}}
+ async function edit(id:string){setBusy(true);setErr('');try{const p=await api('/admin/problems/'+id);setEditing(p);setTests(p.tests);onClose();}catch(e){setErr(explain(e));}finally{setBusy(false);}}
+ async function change(p:R,status:string){if(!window.confirm(status+' this problem?'))return;setBusy(true);setErr('');try{await api('/admin/problems/'+p.id+'/status',{status});await reload();setNotice('Problem '+status.toLowerCase());}catch(e){setErr(explain(e));}finally{setBusy(false);}}
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setErr('');try{await api(editing?'/admin/problems/'+editing.id+'/edit':'/admin/problems',{...fields(e),tests});setEditing(null);onClose();await reload();setNotice('Draft saved. Publish when ready.');}catch(e){setErr(explain(e));}finally{setBusy(false);}}
  const p=editing||{};
  return <>{err&&<ErrorText error={err}/>} {notice&&<p role="status" className="admin-notice">{notice}</p>}{(create||editing)&&<form key={editing?.id||'new'} className="panel form-grid" onSubmit={submit}><h2>{editing?'Edit draft':'New problem draft'}</h2><Field label="Title" name="title" required defaultValue={p.title||''}/><label>Difficulty<select name="difficulty" defaultValue={p.difficulty||'Easy'}>{['Easy','Medium','Hard'].map(x=><option key={x}>{x}</option>)}</select></label><Field label="Topic" name="topic" required defaultValue={p.topic||''}/><label>Statement<textarea name="statement" required defaultValue={p.statement||''}/></label><Field label="Input format" name="inputFormat" required defaultValue={p.input_format||''}/><Field label="Output format" name="outputFormat" required defaultValue={p.output_format||''}/><Field label="Constraints" name="constraints" required defaultValue={p.constraints_text||''}/><label>Hint<textarea name="hints" defaultValue={p.hints||''}/></label><label>Editorial<textarea name="editorial" defaultValue={p.editorial||''}/></label><h3>Test cases</h3>{tests.map((t,i)=><div className="admin-test" key={i}><label>Input {i+1}<textarea value={t.input} onChange={e=>setTests(old=>old.map((x,j)=>j===i?{...x,input:e.target.value}:x))}/></label><label>Expected output {i+1}<textarea value={t.expected} onChange={e=>setTests(old=>old.map((x,j)=>j===i?{...x,expected:e.target.value}:x))}/></label><label className="inline-check"><input type="checkbox" checked={t.hidden} onChange={e=>setTests(old=>old.map((x,j)=>j===i?{...x,hidden:e.target.checked}:x))}/> Hidden test</label>{tests.length>2&&<button type="button" className="secondary" onClick={()=>setTests(old=>old.filter((_,j)=>j!==i))}>Remove test</button>}</div>)}<button type="button" className="secondary" disabled={tests.length>=10} onClick={()=>setTests(old=>[...old,{input:'',expected:'',hidden:true}])}>Add test case</button><div className="admin-actions"><button className="primary" disabled={busy}>Save draft</button><button type="button" className="secondary" onClick={()=>{setEditing(null);onClose();}}>Cancel</button></div></form>}
  <SimpleTable headers={['Title','Difficulty','Status','Actions']} rows={problems.map(p=>[p.title,p.difficulty,p.status,<div className="admin-actions" key={p.id}>{p.status==='Draft'&&<button className="secondary" disabled={busy} onClick={()=>edit(p.id)}>Edit</button>}<button className="secondary" disabled={busy} onClick={()=>change(p,p.status==='Published'?'Archived':'Published')}>{p.status==='Published'?'Archive':'Publish'}</button></div>])}/></>

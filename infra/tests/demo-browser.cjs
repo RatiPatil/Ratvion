@@ -209,5 +209,34 @@ const {execFileSync}=require('node:child_process');
  await applicant.getByRole('button',{name:'Check status'}).click();
  await applicant.getByRole('heading',{name:'About you'}).waitFor();
  console.log('PASS shared login, admin onboarding, signup selection and campus approval');
+ // Simulate an unavailable mail relay in the disposable GitHub CI stack only.
+ if(process.env.GITHUB_ACTIONS==='true'){
+  const inboxService=action=>require('node:child_process').execFileSync('docker',['compose','-p','ratvion-demo','-f','compose.demo.yaml',action,'inbox']);
+  inboxService('stop');
+  try{
+   await owner.getByRole('button',{name:'Register college',exact:true}).click();
+   await owner.getByLabel('College name').fill("Test College's Campus");
+   await owner.getByLabel('College code').fill('202243');
+   await owner.getByLabel('City',{exact:true}).fill('Pune');
+   await owner.getByLabel('Administrator name').fill("College's Admin");
+   await owner.getByLabel('Administrator email').fill('west@example.test');
+   const register=owner.getByRole('button',{name:'Register and send invitation'});
+   await register.click();
+   await owner.getByText('This email is already registered.',{exact:true}).waitFor();
+   await owner.getByLabel('Administrator email').fill('manual@example.test');
+   await register.click();
+   await owner.getByText('College registered. Email unavailable.',{exact:true}).waitFor();
+   const link=await owner.getByLabel('Private setup link').inputValue();
+   if(!/^http:\/\/localhost:3001\/#reset=[a-f0-9]{64}$/.test(link))throw Error('Missing private link');
+   const activation=await browser.newPage();
+   await activation.goto(link);
+   await activation.getByLabel('Password',{exact:true}).fill('test-campus-password');
+   await activation.getByLabel('Confirm password',{exact:true}).fill('test-campus-password');
+   await activation.getByRole('button',{name:'Reset password',exact:true}).click();
+   await activation.getByText(/Password changed/).waitFor();
+   await signIn('manual@example.test','test-campus-password');
+   console.log('PASS duplicate email feedback and college registration through manual activation during SMTP outage');
+  }finally{inboxService('start')}
+ }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

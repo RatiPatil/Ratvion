@@ -40,43 +40,63 @@ class SimpleController {
  List<Map<String,Object>> directory(){
   return db.queryForList("select id,name,city,code from app_v2.colleges order by lower(name),code");
  }
- private void invite(UUID id,String address){
+ @Value("${spring.mail.host:}") String mailHost;
+ private boolean localMailPlaceholder(){
+  return mailHost.isBlank() || "localhost".equalsIgnoreCase(mailHost) || "127.0.0.1".equals(mailHost);
+ }
+ private record Invitation(UUID college,String address,String key){}
+ private Invitation invite(UUID college,UUID id,String address){
   byte[] bytes=new byte[32];random.nextBytes(bytes);
   String key=HexFormat.of().formatHex(bytes);
   db.update("""
    insert into app_v2.recovery(account_id,digest,expires_at) values (?,?,now()+interval '24 hours')
    on conflict(account_id) do update set digest=excluded.digest,expires_at=excluded.expires_at,requested_at=now()
    """,id,hash(key));
+  return new Invitation(college,address,key);
+ }
+ // Only called after commit, from the two Super Admin endpoints.
+ private Map<String,Object> deliver(Invitation invitation,HttpServletResponse response){
+  response.setHeader("Cache-Control","no-store");
+  String address=invitation.address,key=invitation.key;
   var msg=new org.springframework.mail.SimpleMailMessage();
   msg.setFrom(sender);msg.setTo(address);msg.setSubject("Activate your Codevia college admin account");
   msg.setText("Your college admin login is "+address+". Choose a password within 24 hours using this one-time link.\n"+origin+"/#reset="+key+"\nThen sign in at "+origin+"/#login");
-  mail.send(msg);
+  if(!localMailPlaceholder()){
+   try{
+    mail.send(msg);
+    return Map.of("ok",true,"id",invitation.college,"delivery","email");
+   }catch(org.springframework.mail.MailException failure){
+    org.slf4j.LoggerFactory.getLogger(SimpleController.class).warn("College invitation needs manual delivery ({})",failure.getClass().getSimpleName());
+   }
+  }
+  return Map.of("ok",true,"id",invitation.college,"delivery","manual","activationPath","/#reset="+key);
+
  }
  @PostMapping("/admin/colleges")
- Map<String,Object> createCollege(@RequestBody CollegeInput c,HttpServletRequest req){
+ Map<String,Object> createCollege(@RequestBody CollegeInput c,HttpServletRequest req,HttpServletResponse response){
   mutation(req);User owner=admin(req);
   String address=email(c.email),name=str(c.name,160),city=str(c.city,100),code=str(c.code,24).toUpperCase(Locale.ROOT),contact=str(c.contact,100);
   if(!code.matches("[A-Z0-9][A-Z0-9-]{1,23}"))throw StudentSetup.invalid("Enter a college code with 2–24 letters, digits or hyphens.");
-  return tx.execute(s->{
+  Invitation invitation=tx.execute(s->{
    var ids=db.queryForList("insert into app_v2.accounts(email,password_hash,role) values (?,?,'COLLEGE_ADMIN') on conflict(email) do nothing returning id",UUID.class,address,bcrypt.encode(UUID.randomUUID().toString()));
    if(ids.isEmpty())throw fail(HttpStatus.CONFLICT,"This email is already registered.");
    UUID id=ids.getFirst();
    db.update("insert into app_v2.profiles(account_id,name,college,onboarding_complete) values (?,?,?,true)",id,contact,name);
    var created=db.queryForList("insert into app_v2.colleges(name,city,code,admin_id,created_by) values (?,?,?,?,?) on conflict(code) do nothing returning id",UUID.class,name,city,code,id,owner.id);
    if(created.isEmpty())throw fail(HttpStatus.CONFLICT,"This college code is already registered.");
-   invite(id,address);
-   return Map.<String,Object>of("id",created.getFirst());
+   return invite(created.getFirst(),id,address);
   });
+  return deliver(invitation,response);
  }
  @PostMapping("/admin/colleges/{id}/invite")
- Map<String,Object> resend(@PathVariable UUID id,HttpServletRequest req){
+ Map<String,Object> resend(@PathVariable UUID id,HttpServletRequest req,HttpServletResponse response){
   mutation(req);admin(req);limit("invite:"+id);
-  tx.executeWithoutResult(s->{
-   var rows=db.queryForList("select a.id,a.email from app_v2.colleges c join app_v2.accounts a on c.admin_id=a.id where c.id=? and a.password_changed_at is null",id);
+  Invitation invitation=tx.execute(s->{
+   var rows=db.queryForList("select a.id,a.email from app_v2.colleges c join app_v2.accounts a on c.admin_id=a.id where c.id=? and a.password_changed_at is null for update of a",id);
    if(rows.isEmpty())throw fail(HttpStatus.CONFLICT,"Invitation unavailable or already accepted.");
-   invite((UUID)rows.getFirst().get("id"),(String)rows.getFirst().get("email"));
+   return invite(id,(UUID)rows.getFirst().get("id"),(String)rows.getFirst().get("email"));
   });
-  return Map.of("ok",true);
+  return deliver(invitation,response);
  }
  private void registerRequest(UUID studentId,UUID collegeId){
   if(collegeId==null)throw StudentSetup.invalid("Select a college.");
@@ -153,6 +173,11 @@ class SimpleController {
  record Status(String status){}
  record Problem(String title,String difficulty,String topic,String statement,String inputFormat,String outputFormat,String constraints,List<Test> tests,String hints,String editorial){}
  record Test(String input,String expected,boolean hidden){}
+ @ExceptionHandler(ResponseStatusException.class)
+ org.springframework.http.ResponseEntity<Map<String,String>> safeError(ResponseStatusException e){
+  return org.springframework.http.ResponseEntity.status(e.getStatusCode())
+    .body(Map.of("userMessage",Objects.requireNonNullElse(e.getReason(),"Please try again.")));
+ }
  private ResponseStatusException fail(HttpStatus s,String message){return new ResponseStatusException(s,message);}
  private String str(String value,int max){if(value==null||value.isBlank()||value.length()>max)throw fail(HttpStatus.BAD_REQUEST,"Invalid field");return value.trim();}
  private String opt(String value,int max){if(value==null)return "";if(value.length()>max)throw fail(HttpStatus.BAD_REQUEST,"Field too long");return value.trim();}
@@ -173,6 +198,7 @@ class SimpleController {
   mutation(req);limit("forgot:"+req.getRemoteAddr());
   String email=email(data.email);
   limit("reset-email:"+hash(email));
+  if(localMailPlaceholder())throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Password reset email is unavailable. Please contact support.");
   tx.executeWithoutResult(status->{
   db.update("delete from app_v2.recovery where expires_at<=now()");
   var ids=db.queryForList("select id from app_v2.accounts where email=? and role in ('STUDENT','COLLEGE_ADMIN')",UUID.class,email);
