@@ -430,7 +430,7 @@ class SimpleController {
     db.update("insert into app_v2.submissions(account_id,problem_id,source,verdict,passed,total,language) values (?,?,?,?,?,?,?)",u.id,c.problemId,c.source,v,score,cases.size(),lang);
     draft(c,req);
    });
-   return Map.of("verdict",v,"passed",score,"total",cases.size(),"ms",ms,"error",status==6?outputs.getFirst().stderr:"");
+   return Map.of("verdict",v,"passed",score,"total",cases.size(),"ms",ms,"error",status==6&&!lang.equals("javascript")?outputs.getFirst().stderr:"");
   }finally{judging.release();}
  }
  @GetMapping("/drives") List<Map<String,Object>> drives(HttpServletRequest req){User u=student(req);return db.queryForList("select d.*,a.status from app_v2.drives d left join app_v2.applications a on a.drive_id=d.id and a.account_id=? where d.deadline>=current_date or a.id is not null order by d.deadline",u.id);}

@@ -60,7 +60,7 @@ def run(directory, command, stdin, compiling, java):
     start = time.monotonic()
     with tempfile.TemporaryFile(dir="/tmp") as out, tempfile.TemporaryFile(dir="/tmp") as err:
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=err,
-            env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": ".", "TMPDIR": "."},
+            env={"LD_LIBRARY_PATH": "/jdk/lib:/jdk/lib/server", "JAVA_HOME": "/jdk", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": ".", "TMPDIR": "."},
             start_new_session=True, close_fds=True,
             preexec_fn=lambda: restrict(directory.name, compiling, java))
         timeout = False
