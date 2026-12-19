@@ -45,6 +45,7 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_WRITETIMEOUT: 5000
       RATVION_SIMPLE_ADMIN_EMAIL: ${SIMPLE_ADMIN_EMAIL:-admin@ratvion.local}
       RATVION_SIMPLE_ADMIN_PASSWORD: ${SIMPLE_ADMIN_PASSWORD:?Set SIMPLE_ADMIN_PASSWORD}
+      RATVION_SIMPLE_NATIVE: http://judge:2359
       RATVION_SIMPLE_RUNNER: http://runner:2358
       DATABASE_URL: jdbc:postgresql://postgres:5432/ratvion_demo
       DATABASE_USER: ratvion_app
@@ -57,10 +58,32 @@ services:
       RATVION_AI_URL: ${DEMO_AI_URL:-}
       RATVION_AI_TOKEN: ${DEMO_AI_TOKEN:-}
     depends_on:
+      judge:
+        condition: service_healthy
       postgres-init:
         condition: service_completed_successfully
     networks: [default, execution]
     ports: ["127.0.0.1:8082:8081"]
+  judge:
+    build: ./judge
+    init: true
+    networks: [execution]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SYS_CHROOT, SETUID, SETGID, KILL, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /box/work:rw,exec,nosuid,nodev,size=64m,mode=0755
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=0700
+    mem_limit: 768m
+    cpus: 1.5
+    pids_limit: 72
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:2359/health',timeout=3)"]
+      interval: 10s
+      start_period: 25s
+      retries: 6
   runner:
     build: ./runner
     networks: [execution]
