@@ -15,7 +15,7 @@ import seccomp
 ROOT = "/box"
 WORK = Path(ROOT, "work")
 LIMIT = 16384
-JVM = ["-Xms16m", "-Xmx128m", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
+JVM = ["-Xshare:off", "-XX:CompressedClassSpaceSize=32m", "-Xss512k", "-Xms16m", "-Xmx128m", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
        "-XX:-UsePerfData", "-XX:-UseContainerSupport", "-Dfile.encoding=UTF-8",
        "-Djava.io.tmpdir=.", "-XX:MaxMetaspaceSize=96m", "-XX:ReservedCodeCacheSize=48m"]
 TOOLS = {
@@ -37,7 +37,7 @@ def restrict(directory, compiling, java):
     os.setuid(uid)
     os.umask(0o022)
     for key, value in [(resource.RLIMIT_CPU, 9 if compiling else 2),
-                       (resource.RLIMIT_AS, (1800 if java else 512 if compiling else 256)*1024**2),
+                       (resource.RLIMIT_AS, (3072 if java else 512 if compiling else 256)*1024**2),
                        (resource.RLIMIT_NOFILE, 96), (resource.RLIMIT_CORE, 0),
                        (resource.RLIMIT_NPROC, 48), (resource.RLIMIT_FSIZE, 8*1024**2 if compiling else LIMIT)]:
         resource.setrlimit(key, (value, value))
@@ -60,7 +60,7 @@ def run(directory, command, stdin, compiling, java):
     start = time.monotonic()
     with tempfile.TemporaryFile(dir="/tmp") as out, tempfile.TemporaryFile(dir="/tmp") as err:
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out, stderr=err,
-            env={"LD_LIBRARY_PATH": "/jdk/lib:/jdk/lib/server", "JAVA_HOME": "/jdk", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": ".", "TMPDIR": "."},
+            env={"MALLOC_ARENA_MAX": "2", "LD_LIBRARY_PATH": "/jdk/lib:/jdk/lib/server", "JAVA_HOME": "/jdk", "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": ".", "TMPDIR": "."},
             start_new_session=True, close_fds=True,
             preexec_fn=lambda: restrict(directory.name, compiling, java))
         timeout = False
@@ -86,7 +86,7 @@ def run(directory, command, stdin, compiling, java):
         elif proc.returncode:
             code = 6 if compiling else 11
             if not stderr:
-                stderr = b"Process exited with an error"
+                stderr = (stdout if compiling else b"") or f"Process exited with code {proc.returncode}".encode()
         return dict(status=code, stdout=stdout[:LIMIT].decode("utf8","replace"),
                     stderr=stderr[:3000].decode("utf8","replace"), ms=elapsed)
 
@@ -145,8 +145,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=="__main__":
     for language,source in {"python":"print(42)", "cpp":"#include <iostream>\nint main(){std::cout<<42;}",
-                            "java":'public class Main {public static void main(String[] a){System.out.println(42);}}'}.items():
-        check=evaluate(language,source,[""])["results"][0]
+                            "java":'public class Main {public static void main(String[] a){var sc=new java.util.Scanner(System.in);System.out.println(sc.nextInt()+sc.nextInt());}}'}.items():
+        check=evaluate(language,source,["20 22\n"])["results"][0]
         if check["status"]!=3 or check["stdout"].strip()!="42":
             raise RuntimeError(f"{language} startup test failed: {check}")
     print("Codevia compilers ready",flush=True)
