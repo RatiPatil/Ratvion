@@ -102,6 +102,10 @@ print("PASS password recovery, session revocation and replay rejection")
 progress=req(s,"/dashboard")
 assert progress["this_week"]==1 and progress["recent"]
 assert req(other,"/dashboard")["this_week"]==0
+assert len(progress["activity"])==7
+assert sum(d["problems"] for d in progress["activity"])==1
+assert sum(d["problems"] for d in req(other,"/dashboard")["activity"])==0
+print("PASS isolated practice activity and same-day deduplication")
 
 # Authentication regression checks use a separate, incomplete student.
 fresh=client()
@@ -201,3 +205,8 @@ assert judge("python","print('a'*20000)","/run")["verdict"]=="Output limit"
 assert judge("python","import socket; socket.socket()","/run")["verdict"]=="Runtime error"
 assert judge("python",solutions["python"],"/run")["output"].strip()=="8"
 print("PASS compilers, isolation, limits, language history and hidden tests")
+
+req(s,"/account/password",{"currentPassword":"wrong","newPassword":"stronger-account-password"},400)
+req(s,"/account/password",{"currentPassword":"replacement-password","newPassword":"stronger-account-password"})
+req(s,"/me",expected=401)
+print("PASS signed-in password change and session invalidation")

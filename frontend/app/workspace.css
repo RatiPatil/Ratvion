@@ -211,3 +211,35 @@
  .adminShell .top nav button{font-size:clamp(10px,3.05vw,12px)}
  .adminShell .table-wrap{max-width:100%}
 }
+
+/* Student workspace */
+.accountSettings,.weeklyHistory{padding:clamp(18px,3vw,30px)}
+.accountSettings summary{cursor:pointer;font-weight:650}
+.accountSettings form{display:grid;gap:16px;max-width:460px}
+.accountSettings label{display:grid;gap:6px}
+.accountSettings p,.weeklyHistory p{font-size:14px;margin:12px 0 18px;line-height:1.5}
+.weeklyHistory{margin:18px 0}
+.weeklyHistory header,.quickLinks{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.weeklyHistory header strong{font-size:14px;color:#504cb5}
+.weeklyHistory h2{margin:5px 0 0;font-size:clamp(20px,2.1vw,25px);letter-spacing:-.045em}
+.weeklyHistory p{margin-bottom:0}
+.dayGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,.8vw,12px);margin-top:20px}
+.dayGrid>div{display:grid;text-align:center;gap:8px;padding:14px 0;background:#f6f7fa;border-radius:10px;color:#606678;font-size:13px}
+.dayGrid b{font-size:19px;font-variant-numeric:tabular-nums}
+.dayGrid .activeDay{color:#4641a4;background:#edecff;box-shadow:inset 0 -3px #8681eb}
+.quickLinks button.lineLink{border:1px solid #e4e6ef;border-radius:14px;flex:1;padding:18px;justify-content:flex-start;gap:10px}
+.quickLinks b{margin-left:auto}
+.quickLinks svg,.practiceLabel{color:#5551be}
+.quickLinks button:hover,.metric:hover,.resume:hover{border-color:#9893f2;background:#fafaff}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #6962e2;outline-offset:3px}
+.practiceLabel{font:600 12px/1.5 "DM Sans Variable",sans-serif;margin:0 0 8px}
+.solve-actions .exec-note{white-space:normal;min-width:0;line-height:1.35}
+@media(max-width:660px){
+ .weeklyHistory header,.quickLinks{align-items:stretch;flex-direction:column;gap:8px}
+ .dayGrid>div{font-size:11px;border-radius:6px;padding:10px 0}
+ .dayGrid b{font-size:16px}
+ .weeklyHistory .eyebrow{font-size:10px}
+ .quickLinks button.lineLink{width:100%;padding:14px}
+ .accountSettings input{width:100%;min-width:0}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
