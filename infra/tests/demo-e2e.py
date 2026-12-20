@@ -181,6 +181,28 @@ assert finish(student,profile)["college"]=="Campus BETA"
 assert req(beta,"/admissions")["requests"][0]["status"]=="Approved"
 assert len(req(a,"/admissions")["requests"])==2
 print("PASS college provisioning, tenant isolation, rejection, reapplication and super admin approval")
+job={"company":"Campus Labs","title":"Engineering trainee","location":"Mumbai","type":"Full-time","description":"Graduate role","deadline":str(datetime.date.today()+datetime.timedelta(days=10))}
+req(alpha,"/admin/drives",{**job,"collegeId":bid},403)
+req(student,"/admin/placements",expected=403)
+drive=req(beta,"/admin/drives",job)["id"]
+assert drive in [row["id"] for row in req(student,"/drives")]
+assert drive not in [row["id"] for row in req(s,"/drives")]
+req(s,"/drives/"+drive+"/apply",{},409)
+req(student,"/drives/"+drive+"/apply",{"accountId":aid})
+assert not req(alpha,"/admin/placements")["applications"]
+application=req(beta,"/admin/placements")["applications"][0]
+assert application["email"]=="candidate@example.test"
+path="/admin/applications/"+application["id"]
+changeStage={"status":"Interview","nextStep":"Room 14","revision":0}
+req(alpha,path,changeStage,409)
+req(beta,path,changeStage)
+req(a,path,changeStage,409)
+req(alpha,"/admin/drives/"+drive+"/close",{},404)
+req(a,"/admin/drives/"+drive+"/close",{})
+saved=next(x for x in req(student,"/drives") if x["id"]==drive)
+assert saved["status"]=="Interview" and saved["next_step"]=="Room 14"
+assert not any(x.get("next_step") for x in req(s,"/drives"))
+print("PASS campus placements, cross-college denial, applicant privacy and stale review protection")
 
 def judge(lang,source,endpoint="/submit"):
     return req(student,endpoint,{"language":lang,"source":source,"problemId":p["id"],"input":"3 5\n"})
