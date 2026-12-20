@@ -169,7 +169,7 @@ class SimpleController {
 
  record Profile(String name,String college,String course,Integer graduationYear,String skills,String bio,String city,String specialty,String experience,String goal,Integer weekly,String portfolio,String github){}
  record Code(UUID problemId,String source,String input,String language){}
- record Drive(String company,String title,String location,String type,String description,LocalDate deadline){}
+ record Drive(String company,String title,String location,String type,String description,LocalDate deadline,UUID collegeId){}
  record Status(String status){}
  record Problem(String title,String difficulty,String topic,String statement,String inputFormat,String outputFormat,String constraints,List<Test> tests,String hints,String editorial){}
  record Test(String input,String expected,boolean hidden){}
@@ -196,7 +196,7 @@ class SimpleController {
  @Value("${codevia.sender:accounts@codevia.local}") String sender;
  record Reset(String token,String password){}
  @GetMapping("/features")
- Map<String,Object> features(){return Map.of("emailRecovery",!localMailPlaceholder());}
+ Map<String,Object> features(){return Map.of("emailRecovery",!localMailPlaceholder(),"placements",true);}
  @PostMapping("/forgot") Map<String,Object> forgot(@RequestBody Sign data,HttpServletRequest req){
   mutation(req);limit("forgot:"+req.getRemoteAddr());
   String email=email(data.email);
@@ -512,11 +512,84 @@ class SimpleController {
    return Map.of("verdict",v,"passed",score,"total",cases.size(),"ms",ms,"error",status==6&&!lang.equals("javascript")?outputs.getFirst().stderr:"");
   }finally{judging.release();}
  }
- @GetMapping("/drives") List<Map<String,Object>> drives(HttpServletRequest req){User u=student(req);return db.queryForList("select d.*,a.status from app_v2.drives d left join app_v2.applications a on a.drive_id=d.id and a.account_id=? where d.deadline>=current_date or a.id is not null order by d.deadline",u.id);}
- @PostMapping("/drives/{id}/apply") Map<String,Object> apply(@PathVariable UUID id,HttpServletRequest req){mutation(req);User u=student(req);int n=db.update("insert into app_v2.applications(account_id,drive_id) select ?,id from app_v2.drives where id=? and deadline>=current_date on conflict(account_id,drive_id) do nothing",u.id,id);if(n==0)throw fail(HttpStatus.CONFLICT,"Already applied or drive closed");return Map.of("ok",true);}
+ private static final String OPEN_DRIVE="d.closed_at is null and d.deadline >= (now() at time zone 'Asia/Kolkata')::date";
+ private static final String STUDENT_SCOPE="""
+  (d.college_id is null or exists(select 1 from app_v2.college_requests r
+    where r.college_id=d.college_id and r.student_id=? and r.status='Approved'))
+  """;
+ @GetMapping("/drives")
+ List<Map<String,Object>> drives(HttpServletRequest req){
+  User u=student(req);
+  return db.queryForList("""
+    select d.id,d.company,d.title,d.location,d.type,d.description,d.deadline,c.name campus,
+           a.status,a.created_at applied_at,a.next_step,a.reviewed_at
+    from app_v2.drives d left join app_v2.colleges c on c.id=d.college_id
+    left join app_v2.applications a on a.drive_id=d.id and a.account_id=?
+    where a.id is not null or (
+    """+OPEN_DRIVE+" and "+STUDENT_SCOPE+") order by d.deadline,d.id",u.id,u.id);
+ }
+ @PostMapping("/drives/{id}/apply")
+ Map<String,Object> apply(@PathVariable UUID id,HttpServletRequest req){
+  mutation(req);User u=student(req);
+  int n=db.update("with eligible as (select d.id from app_v2.drives d where d.id=? and "+OPEN_DRIVE+" and "+STUDENT_SCOPE+"""
+    for share)
+    insert into app_v2.applications(account_id,drive_id) select ?,id from eligible
+    on conflict(account_id,drive_id) do nothing
+    """,id,u.id,u.id);
+  if(n==0)throw fail(HttpStatus.CONFLICT,"Already applied or drive unavailable.");
+  return Map.of("ok",true);
+ }
+ @GetMapping("/admin/placements")
+ Map<String,Object> placements(HttpServletRequest req){
+  User u=reviewer(req);boolean all=u.role.equals("SUPER_ADMIN");
+  return Map.of("colleges",db.queryForList("select id,name,code from app_v2.colleges where ? or admin_id=? order by name",all,u.id),
+   "drives",db.queryForList("select d.*,c.name campus,("+OPEN_DRIVE+") as accepting from app_v2.drives d left join app_v2.colleges c on c.id=d.college_id where ? or c.admin_id=? order by d.created_at desc",all,u.id),
+   "applications",db.queryForList("""
+    select a.id,a.drive_id,a.status,a.created_at,a.next_step,a.revision,p.name,p.course,p.graduation_year,p.college,b.email
+    from app_v2.applications a join app_v2.drives d on d.id=a.drive_id
+    left join app_v2.colleges c on c.id=d.college_id join app_v2.accounts b on b.id=a.account_id
+    join app_v2.profiles p on p.account_id=a.account_id
+    where ? or c.admin_id=? order by a.created_at desc
+    """,all,u.id));
+ }
+ @PostMapping("/admin/drives")
+ Map<String,Object> createDrive(@RequestBody Drive d,HttpServletRequest req){
+  mutation(req);User u=reviewer(req);
+  if(d.deadline==null||d.deadline.isBefore(LocalDate.now(ZoneId.of("Asia/Kolkata")))||d.type==null||!Set.of("Internship","Full-time").contains(d.type))
+   throw fail(HttpStatus.BAD_REQUEST,"Check the deadline and job type.");
+  UUID campus=d.collegeId;
+  if(!u.role.equals("SUPER_ADMIN")){
+   var ids=db.queryForList("select id from app_v2.colleges where admin_id=?",UUID.class,u.id);
+   if(ids.size()!=1||(campus!=null&&!campus.equals(ids.getFirst())))throw fail(HttpStatus.FORBIDDEN,"Choose your own college.");
+   campus=ids.getFirst();
+  }
+  if(campus!=null&&db.queryForList("select id from app_v2.colleges where id=?",campus).isEmpty())throw fail(HttpStatus.BAD_REQUEST,"Select a valid college.");
+  UUID id=db.queryForObject("insert into app_v2.drives(company,title,location,type,description,deadline,college_id,published_by) values (?,?,?,?,?,?,?,?) returning id",UUID.class,
+    str(d.company,100),str(d.title,120),str(d.location,100),d.type,str(d.description,4000),d.deadline,campus,u.id);
+  return Map.of("ok",true,"id",id);
+ }
+ @PostMapping("/admin/drives/{id}/close")
+ Map<String,Object> closeDrive(@PathVariable UUID id,HttpServletRequest req){
+  mutation(req);User u=reviewer(req);
+  if(db.update("update app_v2.drives set closed_at=now() where id=? and closed_at is null and (? or college_id in (select id from app_v2.colleges where admin_id=?))",id,u.role.equals("SUPER_ADMIN"),u.id)==0)
+   throw fail(HttpStatus.NOT_FOUND,"Drive unavailable.");
+  return Map.of("ok",true);
+ }
+ record Review(String status,String nextStep,Integer revision){}
+ @PostMapping("/admin/applications/{id}")
+ Map<String,Object> update(@PathVariable UUID id,@RequestBody Review s,HttpServletRequest req){
+  mutation(req);User u=reviewer(req);
+  if(s.status==null||!Set.of("Applied","Shortlisted","Interview","Selected","Rejected").contains(s.status))
+   throw fail(HttpStatus.BAD_REQUEST,"Invalid status");
+  int n=db.update("""
+   update app_v2.applications a set status=?,next_step=?,reviewed_at=now(),reviewed_by=?,revision=revision+1
+   from app_v2.drives d left join app_v2.colleges c on c.id=d.college_id
+   where a.drive_id=d.id and a.id=? and (? or c.admin_id=?) and a.revision=?
+   """,s.status,s.nextStep==null||s.nextStep.isBlank()?null:str(s.nextStep,500),u.id,id,u.role.equals("SUPER_ADMIN"),u.id,s.revision==null?0:s.revision);
+  if(n==0)throw fail(HttpStatus.CONFLICT,"Application unavailable or changed. Refresh before reviewing.");
+  return Map.of("ok",true);
+ }
  @GetMapping("/admin") Map<String,Object> overview(HttpServletRequest req){admin(req);return Map.of("students",db.queryForList("select a.id,a.email,p.name,p.college,p.course,p.onboarding_complete from app_v2.accounts a join app_v2.profiles p on p.account_id=a.id where a.role='STUDENT' order by a.created_at desc"),"drives",db.queryForList("select * from app_v2.drives order by created_at desc"),"applications",db.queryForList("select a.id,a.status,p.name,d.title,d.company from app_v2.applications a join app_v2.profiles p on p.account_id=a.account_id join app_v2.drives d on d.id=a.drive_id order by a.created_at desc"),"problems",db.queryForList("select id,title,difficulty,status from app_v2.problems order by created_at desc"));}
- @PostMapping("/admin/drives") Map<String,Object> createDrive(@RequestBody Drive d,HttpServletRequest req){mutation(req);admin(req);if(d.deadline==null||d.deadline.isBefore(LocalDate.now())||!Set.of("Internship","Full-time").contains(d.type))throw fail(HttpStatus.BAD_REQUEST,"Invalid deadline or type");db.update("insert into app_v2.drives(company,title,location,type,description,deadline) values (?,?,?,?,?,?)",str(d.company,100),str(d.title,120),str(d.location,100),d.type,str(d.description,4000),d.deadline);return Map.of("ok",true);}
- @PostMapping("/admin/applications/{id}") Map<String,Object> update(@PathVariable UUID id,@RequestBody Status s,HttpServletRequest req){mutation(req);admin(req);if(!Set.of("Applied","Shortlisted","Interview","Selected","Rejected").contains(s.status))throw fail(HttpStatus.BAD_REQUEST,"Invalid status");if(db.update("update app_v2.applications set status=? where id=?",s.status,id)==0)throw fail(HttpStatus.NOT_FOUND,"Application not found");return Map.of("ok",true);}
  private void validateProblem(Problem p){
   if(p.difficulty==null||!Set.of("Easy","Medium","Hard").contains(p.difficulty)||p.tests==null||p.tests.size()<2||p.tests.size()>10||p.tests.stream().anyMatch(Objects::isNull)||p.tests.stream().noneMatch(Test::hidden)||p.tests.stream().allMatch(Test::hidden))throw fail(HttpStatus.BAD_REQUEST,"Add public and hidden tests (2-10 total)");
   for(var t:p.tests)if(t.input==null||t.expected==null||t.input.length()>20000||t.expected.length()>16000)throw fail(HttpStatus.BAD_REQUEST,"Invalid test case");

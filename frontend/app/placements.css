@@ -1,0 +1,60 @@
+.placements{max-width:1080px;margin:auto;display:grid;gap:18px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.placements :is(h1,h2,p),.adminPulse h2{margin:5px 0;letter-spacing:-.025em}
+.placements h1{font-size:clamp(26px,3vw,38px)}
+.placements p,.placements small,.adminPulse p{color:#626b81;line-height:1.55;letter-spacing:normal}
+.plHead,.plHead>div:last-child,.plTabs,.plTools,.plRow>div:last-child{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.plHead,.plRow>div:last-child{justify-content:space-between}
+.plTabs{border-bottom:1px solid #dddfea;padding-bottom:12px}
+.plTabs small{margin-left:auto}
+.plTabs button{border:0;background:white;border-radius:10px;color:#46516b;padding:11px;font-weight:600}
+.plTabs button[aria-pressed=true]{background:#e8e7ff;color:#4240b9}
+.plTools input{flex:3 1 185px;min-width:0}
+.plTools select{flex:1 1 105px}
+.placements :is(input,textarea,select){border:1px solid #d9dfea;padding:12px;border-radius:10px;background:white;font:inherit;color:#202943;max-width:100%;min-width:0}
+.placements label,.plReview form{display:grid;gap:8px;min-width:0;font-weight:550;font-size:14px}
+.placements label>*{width:100%;font-weight:400!important}
+.placements .panel,.adminShell .panel{border:1px solid #e1e5ee;background:white;border-radius:17px;box-shadow:0 3px 10px #22375904;padding:clamp(16px,2vw,26px)}
+.plRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center}
+.plRow strong,.plReview strong{font-size:18px}
+.plMark{background:#eeecff;color:#524cca;border-radius:14px;display:grid;place-items:center;width:52px;height:52px;font-weight:750}
+.plRow:nth-child(even) .plMark{background:#def4ee;color:#226c57}
+.plNote{white-space:pre-wrap;color:#303951!important}
+.plDetail .plNote,.plReview form,.plDetail button{margin-top:18px}
+.plForm,.adminPulse{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.plForm h2,.plForm .wide{grid-column:1/-1}
+.adminPulse progress{width:90%;accent-color:#5a54da}
+.adminPulse h2{font-size:21px;margin:12px 0}
+.adminPulse p{font-size:13px;margin:0}
+.adminShell .adminStats button.panel{border-top:3px solid #7772dd}
+.adminShell .adminStats button:nth-child(2){border-top-color:#ebba64}
+.adminShell .adminStats button:nth-child(3){border-top-color:#47bda0}
+.adminShell .adminStats button:nth-child(4){border-top-color:#dc8499}
+.adminShell .registry article{overflow-wrap:anywhere}
+@media(min-width:1000px){
+.shell-new.adminShell{display:grid;grid-template-columns:228px minmax(0,1fr);grid-template-rows:100%;background:#f5f7fb}
+.shell-new.adminShell .top{position:static;border-right:1px solid #e2e6f1;height:100%;background:#17213d}
+.shell-new.adminShell .top-inner{height:100%;padding:28px 16px;flex-direction:column;align-items:stretch;gap:35px;overflow:auto}
+.adminShell .brand .cvLogo,.adminShell .account .text-button{color:white}
+.shell-new.adminShell .top nav{flex-direction:column;gap:6px}
+.adminShell nav small{padding:12px;color:#acbada}
+.shell-new.adminShell .top nav button{display:flex;align-items:center;gap:14px;padding:14px;text-align:left;color:#c9d3eb;border:0;border-radius:10px;font-size:15px}
+.shell-new.adminShell .top nav button:hover{background:#243354}
+.shell-new.adminShell .top nav button.active{background:#5754d7;color:white}
+.shell-new.adminShell .account{margin:auto 0 0;padding:15px;border-top:1px solid #354365}
+.shell-new.adminShell .main{height:100%;max-width:1450px;padding:36px 4%}
+}
+@media(max-width:999px){
+.shell-new .top-inner{flex-wrap:wrap;padding:9px 14px 0;gap:6px}
+.shell-new .top nav{order:3;justify-content:space-between;width:100%;gap:4px}
+.shell-new .top nav button{padding:10px 1px;font-size:clamp(12px,2vw,15px)}
+.shell-new.adminShell .top nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.adminShell nav :is(svg,small){display:none}
+}
+@media(max-width:680px){
+.plRow{grid-template-columns:auto minmax(0,1fr);gap:12px}
+.plRow>div:last-child{grid-column:1/-1}
+.plForm,.adminPulse{grid-template-columns:minmax(0,1fr)}
+.plTabs{gap:5px}.plTabs button{padding:9px;font-size:13px}
+.plTabs small{display:none}
+}
+@media(max-width:390px){.shell-new:not(.adminShell) .top nav{display:grid;grid-template-columns:1fr 1fr}}

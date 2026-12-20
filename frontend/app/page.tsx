@@ -1,4 +1,5 @@
 'use client';
+import './placements.css';
 import {practise} from './practice';
 import {useEffect,useState,useRef, type FormEvent, type CSSProperties} from 'react';
 import dynamic from 'next/dynamic';
@@ -24,7 +25,7 @@ async function api(path:string,body?:unknown){
    401:path==='/login'?'Incorrect email or password.':'Please sign in again.',
    403:'You do not have access to this action.',
    404:'This item is unavailable. Refresh the page and try again.',
-   409:'These details are already in use. Check your entries.',
+   409:/applications|apply/.test(path)?'This record has changed. Refresh before trying again.':'These details are already in use. Check your entries.',
    413:'This upload is too large. Choose a smaller file.',
   };
   if(path==='/forgot'&&r.status>=500)throw new UserNotice('Password reset email is unavailable. Please try again later.');
@@ -44,7 +45,7 @@ function Icon({i=0}:{i?:number}){
 }
 function Footer({go}:{go:(page:string)=>void}){
  return <footer className="cvFooter"><Logo/><p>Made for your next move.</p>
- <div>{['Dashboard','Profile','Coding'].map((x,i)=><button key={x} onClick={()=>go(x)}>{['Overview','Your profile','Practice library'][i]}</button>)}</div>
+ <div>{['Dashboard','Profile','Coding','Placements'].map((x,i)=><button key={x} onClick={()=>go(x)}>{['Overview','Your profile','Practice library'][i]}</button>)}</div>
  <small>© {new Date().getFullYear()} Codevia</small></footer>
 }
 function Board({data,open}:{data:R[]|null,open:(s:string)=>void}){
@@ -64,7 +65,7 @@ function Board({data,open}:{data:R[]|null,open:(s:string)=>void}){
  </>
 }
 function Side({page,go}:{page:string,go:(s:string)=>void}){
- return <aside><small className="eyebrow">Your workspace</small>{['Dashboard','Profile','Coding'].map((x,i)=><button key={x} aria-current={page===x?'page':undefined} onClick={()=>go(x)}><Icon i={[4,2,0][i]}/>{['Overview','My profile','Coding practice'][i]}</button>)}</aside>
+ return <aside><small className="eyebrow">Your workspace</small>{['Dashboard','Profile','Coding','Placements'].map((x,i)=><button key={x} aria-current={page===x?'page':undefined} onClick={()=>go(x)}><Icon i={[4,2,0,5][i]}/>{['Overview','My profile','Coding practice','Placements'][i]}</button>)}</aside>
 }
 function completion(me:R){
  const keys=sections.flat().map(([k])=>k==='graduationYear'?'graduation_year':k);
@@ -168,6 +169,7 @@ function AdminWorkspace({me,page,go}:{me:R,page:string,go:(p:string)=>void}){
  <button className="primary" disabled={busy}>Register and send invitation</button></form>}
  {page==='Dashboard'&&<div className="adminStats">
  {[(all?['Colleges',colleges.length,'Colleges']:['Requests',requests.length,'Requests']),['Pending',count('Pending'),'Requests'],['Approved',count('Approved'),'Students'],['Rejected',count('Rejected'),'']].map(([label,num,to])=><button className="panel" key={label} onClick={()=>to?go(String(to)):setStatus('Rejected')}><span>{label} ↗</span><strong>{num}</strong></button>)}</div>}
+ {page==='Dashboard'&&<section className="panel adminPulse"><div><small className="eyebrow">Admissions</small><h2>{count('Pending')} awaiting review</h2><progress aria-label="Requests reviewed" value={requests.length-count('Pending')} max={requests.length||1}/><p>{requests.length-count('Pending')} of {requests.length} reviewed</p></div><div><small className="eyebrow">Recruitment</small><h2>Campus drives</h2><button className="secondary" onClick={()=>go('Placements')}>Manage placements →</button></div></section>}
  {all&&page==='Colleges'?<section className="panel registry">
  <input aria-label="Search colleges" placeholder="Search by college, code or city" value={search} onChange={e=>filter(e.target.value)}/>
  {colleges.filter(c=>match([c.name,c.code,c.city].join(' '))).map(c=><article key={c.id}><div><strong>{c.name}</strong><small>{c.code} · {c.city}</small></div><div>{c.contact}<small>{c.email}</small></div>
@@ -190,10 +192,97 @@ function AdminWorkspace({me,page,go}:{me:R,page:string,go:(p:string)=>void}){
 }
 
 function menu(role:string){
- if(role==='SUPER_ADMIN')return ['Dashboard','Colleges','Requests','Students','Coding'];
- if(role==='COLLEGE_ADMIN')return ['Dashboard','Requests','Students'];
- return ['Dashboard','Coding','Profile'];
+ if(role==='SUPER_ADMIN')return ['Dashboard','Colleges','Requests','Students','Placements','Coding'];
+ if(role==='COLLEGE_ADMIN')return ['Dashboard','Requests','Students','Placements'];
+ return ['Dashboard','Coding','Placements','Profile'];
 }
+const stages=['Applied','Shortlisted','Interview','Selected','Rejected'];
+const when=(date:string)=>new Date(date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
+function Placements({me}:{me:R}){
+ const admin=me.role!=='STUDENT',owner=me.role==='SUPER_ADMIN';
+ const [data,set]=useState<R>(),[error,fail]=useState(''),[note,say]=useState(''),[busy,wait]=useState(false);
+ const [query,search]=useState(''),[filter,choose]=useState(''),[mine,track]=useState(false),[create,show]=useState(false);
+ const [selected,select]=useState(''),[review,edit]=useState<R>(),[candidate,find]=useState(''),[stage,restrict]=useState('');
+ const seq=useRef(0);
+ async function refresh(){
+  const n=++seq.current;
+  try{
+   if(!data&&!(await api('/features')).placements)throw new UserNotice('Placements will be available after the server update.');
+   const result=await api(admin?'/admin/placements':'/drives');
+   if(n===seq.current){set(admin?result:{drives:result});fail('')}
+  }catch(e){if(n===seq.current)fail(explain(e))}
+ }
+ useEffect(()=>{
+  if(!data)refresh();
+  const check=()=>{if(!document.hidden&&!busy&&!review&&!create)refresh()};
+  const timer=setInterval(check,30000);document.addEventListener('visibilitychange',check);
+  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',check)}
+ },[busy,!!review,create,!!data]);
+ async function send(path:string,body:R,msg:string){
+  if(busy)return;
+  wait(true);fail('');say('');
+  try{await api(path,body);show(false);edit(undefined);say(msg);if(!admin){track(true);search('');choose('')}await refresh()}
+  catch(e){fail(explain(e))}finally{wait(false)}
+ }
+ const drives:R[]=data?.drives||[],apps:R[]=data?.applications||[];
+ const applied=drives.filter(d=>d.status),open=drives.filter(d=>admin?d.accepting:!d.status);
+ const matches=(...values:string[])=>values.join(' ').toLowerCase().includes(query.trim().toLowerCase());
+ const rows=drives.filter(d=>(admin||!!d.status===mine)&&(!filter||d.type===filter)&&matches(d.company,d.title,d.location,d.campus));
+ const drive=drives.find(d=>d.id===selected);
+ const applicants=apps.filter(a=>a.drive_id===selected&&(!stage||stage===a.status)&&[a.name,a.email,a.course].join(' ').toLowerCase().includes(candidate.trim().toLowerCase()));
+ function pick(id:string){select(id);find('');restrict('');edit(undefined);say('');show(false)}
+ return <section className="placements">
+ <div className="plHead"><div><small className="eyebrow">{admin?(owner?'All campuses':me.college):me.name}</small>
+ <h1>Placements</h1></div><div><button disabled={busy} className="secondary" onClick={()=>refresh()}>Refresh</button>
+ {admin&&data&&<button disabled={busy} className="primary" onClick={()=>{pick('');show(!create)}}>{create?'Cancel':'New drive'}</button>}</div></div>
+ {error&&<ErrorText error={error}/>}{note&&<p role="status" className="profileNotice">{note}</p>}
+ {!data&&!error&&<p>Loading drives…</p>}
+ {data&&<>
+ {create&&<form className="panel plForm" onSubmit={e=>{e.preventDefault();const f=fields(e);send('/admin/drives',{...f,collegeId:f.collegeId==='public'?null:f.collegeId||null},'Drive published.');search('');choose('')}}>
+ <h2>Publish a drive</h2>
+ {owner&&<label>Audience<select required name="collegeId" defaultValue=""><option value="" disabled>Choose audience</option>
+ <option value="public">All students</option>{data.colleges.map((c:R)=><option key={c.id} value={c.id}>{c.name} · {c.code}</option>)}</select></label>}
+ <Field label="Company" name="company" required maxLength={100}/><Field label="Job title" name="title" required maxLength={120}/>
+ <Field label="Location" name="location" required maxLength={100}/><label>Job type<select name="type"><option>Internship</option><option>Full-time</option></select></label>
+ <Field label="Apply by (IST)" name="deadline" type="date" required min={new Date(Date.now()+19800000).toISOString().slice(0,10)}/>
+ <label className="wide">Description, eligibility and compensation<textarea name="description" rows={5} required maxLength={4000}/></label>
+ <button className="primary" disabled={busy}>Publish drive</button></form>}
+ {!create&&!drive&&<>
+ <div className="plTabs">{admin?<strong>{open.length} open · {apps.length} applications</strong>:['Open drives','My applications'].map((t,i)=><button key={t} aria-pressed={mine===!!i} onClick={()=>{track(!!i);search('');choose('');say('')}}>{t} · {i?applied.length:open.length}</button>)}<small>Updates every 30s</small></div>
+ <div className="plTools"><input aria-label="Search drives" placeholder="Search company, role or location" value={query} onChange={e=>search(e.target.value)}/>
+ <select aria-label="Job type" value={filter} onChange={e=>choose(e.target.value)}><option value="">All types</option><option>Internship</option><option>Full-time</option></select></div>
+ {!rows.length&&<p className="panel">{query||filter?'No matching drives.':mine?'Your applications will appear here.':'No drives available yet.'}</p>}
+ {rows.map(d=><article className="panel plRow" key={d.id}>
+ <div className="plMark">{d.company.slice(0,2).toUpperCase()}</div><div><strong>{d.title}</strong><p>{d.company} · {d.location} · {d.type}</p>
+ <small>{d.campus||'All students'} · {d.applied_at?'Applied '+when(d.applied_at):'Deadline '+when(d.deadline)+' IST'}</small>
+ {d.next_step&&<p className="plNote">{d.next_step}</p>}</div>
+ <div>{admin?<small>{d.accepting?'Open':'Closed'} · {apps.filter(a=>a.drive_id===d.id).length} applicants</small>:d.status&&<span className="state">{d.status}</span>}
+ <button className="secondary" onClick={()=>pick(d.id)}>{admin?'Manage':'View details'}</button></div></article>)}
+ </>}
+ {drive&&<>
+ <button className="text-button" disabled={busy} onClick={()=>pick('')}>← Back to list</button>
+ <article className="panel plDetail"><small className="eyebrow">{drive.company} · {drive.type}</small><h2>{drive.title}</h2>
+ <p>{drive.location} · {drive.campus||'All students'} · Deadline {when(drive.deadline)} IST</p>
+ <p className="plNote">{drive.description}</p>
+ {admin?drive.accepting?<button className="secondary" disabled={busy} onClick={()=>{if(confirm('Stop accepting applications? Existing applications will stay available.'))send('/admin/drives/'+drive.id+'/close',{},'Drive closed.')}}>Close drive</button>:<strong>Closed</strong>:
+ drive.status?<><strong>{drive.status} · Applied {when(drive.applied_at)}</strong><p className="plNote">{drive.next_step}</p></>:
+ <><p>Applying shares your name, email, course, college and graduation year with the placement team.</p>
+ <button className="primary" disabled={busy} onClick={()=>{select('');send('/drives/'+drive.id+'/apply',{},'Application submitted.')}}>Apply now</button></>}
+ </article>
+ {admin&&<><h2>Applicants</h2><div className="plTools"><input aria-label="Search applicants" placeholder="Search name, email or course" value={candidate} onChange={e=>find(e.target.value)}/>
+ <select aria-label="Filter by stage" value={stage} onChange={e=>restrict(e.target.value)}><option value="">All stages</option>{stages.map(s=><option key={s}>{s}</option>)}</select></div>
+ {!applicants.length&&<p>No matching applications.</p>}
+ {applicants.map(a=><article className="panel plReview" key={a.id}><div className="plHead"><div><strong>{a.name}</strong><p>{a.email}</p><small>{[a.college,a.course,a.graduation_year,when(a.created_at)].filter(Boolean).join(' · ')}</small></div>
+ <button className="secondary" disabled={busy} onClick={()=>edit(review?.id===a.id?undefined:a)}>{a.status} · Review</button></div>
+ {review&&review.id===a.id&&<form onSubmit={e=>{e.preventDefault();send('/admin/applications/'+a.id,{...fields(e),revision:review.revision},'Student updated.')}}>
+ <label>Stage<select name="status" defaultValue={review.status}>{stages.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label>Message to student<textarea name="nextStep" maxLength={500} defaultValue={review.next_step||''} placeholder="Interview time, venue or next steps"/></label>
+ <button className="primary" disabled={busy}>Save update</button></form>}</article>)}</>}
+ </>}
+ </>}
+ </section>
+}
+
 function PasswordSettings(){
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -293,9 +382,9 @@ export default function App(){
  if(me.role==='STUDENT'&&['Pending','Rejected'].includes(me.membership?.status))return <Membership me={me} setMe={setMe} logout={logout}/>;
  if(me.role==='STUDENT'&&!me.onboarding_complete)return <main className="auth"><Logo/><section className="auth-card onboarding studentCard"><ProfileForm me={me} onSaved={r=>{setMe(r);setPage('Profile')}} onboarding/><button className="text-button" onClick={logout}>Sign out</button></section></main>;
  const admin=me.role!=='STUDENT';
- return <div className={admin?"shell-new adminShell":"shell-new"}><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{menu(me.role).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{n==='Coding'?(admin?'Problems':'Coding practice'):n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>
+ return <div className={admin?"shell-new adminShell":"shell-new"}><header className="top"><div className="top-inner"><button className="brand brand-button" onClick={()=>setPage('Dashboard')}><Logo/></button><nav aria-label="Main navigation">{admin&&<small className="eyebrow">{me.role==="SUPER_ADMIN"?"Platform admin":"College admin"}</small>}{menu(me.role).map(n=><button key={n} onClick={()=>{setPage(n);setError('');}} className={page===n?'active':''} aria-current={page===n?'page':undefined}>{admin&&<Icon i={({Dashboard:4,Students:2,Colleges:1,Requests:3,Coding:0,Placements:5} as R)[n]}/>}{n==='Coding'?(admin?'Problems':'Coding practice'):n}</button>)}</nav><div className="account"><span className="avatar" title={me.name}>{me.name?.[0]?.toUpperCase()||'R'}</span><button className="text-button" onClick={logout}>Sign out</button></div></div></header>
  <main key={page} className={'main '+(page==='Coding'?'coding-main':'')}>{error&&<ErrorText error={error}/>}
- {admin?(page==="Coding"&&me.role==="SUPER_ADMIN"?<Admin page={page}/>:<AdminWorkspace me={me} page={page} go={setPage}/>):<><div className="overview"><Side page={page} go={setPage}/><div className="workspaceMain">{page==='Dashboard'?<Dashboard me={me} go={setPage}/>:page==='Coding'?<Coding/>:<section className="profileView"><h1>Profile</h1><ProfileHeader me={me}/>{!me.membership?.status&&<JoinCollege update={setMe}/>}<ProfileForm me={me} onSaved={setMe}/><PasswordSettings/></section>}</div></div><Footer go={setPage}/></>}</main></div>
+ {page==="Placements"?<Placements me={me}/>:admin?(page==="Coding"&&me.role==="SUPER_ADMIN"?<Admin page={page}/>:<AdminWorkspace me={me} page={page} go={setPage}/>):<><div className="overview"><Side page={page} go={setPage}/><div className="workspaceMain">{page==='Dashboard'?<Dashboard me={me} go={setPage}/>:page==='Coding'?<Coding/>:<section className="profileView"><h1>Profile</h1><ProfileHeader me={me}/>{!me.membership?.status&&<JoinCollege update={setMe}/>}<ProfileForm me={me} onSaved={setMe}/><PasswordSettings/></section>}</div></div><Footer go={setPage}/></>}</main></div>
 }
 function Field({label,...props}:R){return <label>{label}<input {...props}/></label>}
 function ErrorText({error}:{error:string}){return <p role="alert" className="error">{error}</p>}
@@ -449,6 +538,7 @@ function Dashboard({me,go}:{me:R,go:(n:string)=>void}){
  <div className="chapter"><div><small className="eyebrow">Weekly goal</small><h2>{me.goal||'Build a coding habit.'}</h2><p>{me.weekly?(data?.this_week??'…')+' of '+me.weekly+' problems solved this week.':'Choose a weekly goal on your profile.'}</p><button className="primary" onClick={()=>go(percent===100?'Coding':'Profile')}>{percent===100?'Start practice':'Update profile'}　→</button></div>
  <div className="ring" style={{background:'conic-gradient(#8983ce '+percent+'%,#dcdcf6 0)'}}><div>{percent}%<small>profile complete</small></div></div></div>
  <div className="metrics">{[['Solved',data?.solved],['Attempted',data?.attempted],['Available problems',data?.problems]].map(([l,v],i)=><button onClick={()=>go('Coding')} className="panel metric" key={l}><span><Icon i={[1,0,4][i]}/>{l}</span><strong>{v??'—'}</strong></button>)}</div>
+ <button className="resume panel" onClick={()=>go("Placements")}><Icon i={5}/><span><small>Placements</small><strong>Explore drives · {data?.applications??0} applied</strong></span><b>→</b></button>
  {recent&&<button className="resume panel" onClick={()=>{sessionStorage.setItem('resume',JSON.stringify(recent));go('Coding')}}><Icon/><span><small>Continue practice · {names[recent.language]}</small><strong>{recent.title}</strong></span><b>→</b></button>}
  <section className="panel weeklyHistory">
  <header><div><small className="eyebrow">Last 7 days · IST</small><h2>Practice activity</h2></div>
