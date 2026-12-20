@@ -24,7 +24,7 @@ class SimpleController {
  final BCryptPasswordEncoder bcrypt=new BCryptPasswordEncoder(12);
  final SecureRandom random=new SecureRandom();final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
  final Semaphore judging=new Semaphore(1);final Map<String,long[]> attempts=new HashMap<>();
- SimpleController(JdbcTemplate db,TransactionTemplate tx,ObjectMapper json,@Value("${ratvion.simple.runner:http://runner:2358}")String runner,@Value("${ratvion.simple.secure-cookie:false}")boolean secureCookie){this.db=db;this.tx=tx;this.json=json;this.runner=runner;this.secureCookie=secureCookie;}
+ SimpleController(JdbcTemplate db,TransactionTemplate tx,ObjectMapper json,@Value("${ratvion.simple.runner:}")String runner,@Value("${ratvion.simple.secure-cookie:false}")boolean secureCookie){this.db=db;this.tx=tx;this.json=json;this.runner=runner;this.secureCookie=secureCookie;}
  @Bean ApplicationRunner bootstrap(@Value("${ratvion.simple.admin-email:admin@ratvion.local}")String email,@Value("${ratvion.simple.admin-password:}")String password){
   return args->{if(db.queryForObject("select count(*) from app_v2.accounts where role='SUPER_ADMIN'",Integer.class)==0){
    if(password.length()<12||password.getBytes(StandardCharsets.UTF_8).length>72)throw new IllegalStateException("Set a 12-72 byte admin password");
@@ -188,12 +188,15 @@ class SimpleController {
  private User student(HttpServletRequest req){User u=user(req);if(!u.role.equals("STUDENT"))throw fail(HttpStatus.FORBIDDEN,"Student only");checkAccess(u);if(!Boolean.TRUE.equals(db.queryForObject("select onboarding_complete from app_v2.profiles where account_id=?",Boolean.class,u.id)))throw fail(HttpStatus.FORBIDDEN,"Complete your profile first");return u;}
  private void mutation(HttpServletRequest req){if(!"ratvion".equals(req.getHeader("X-Ratvion-Request")))throw fail(HttpStatus.FORBIDDEN,"Invalid request");}
  private void cookie(HttpServletResponse res,String token,long age){res.addHeader("Set-Cookie",ResponseCookie.from("ratvion_session",token).httpOnly(true).secure(secureCookie).sameSite("Lax").path("/").maxAge(age).build().toString());}
- private synchronized void limit(String key){long now=System.currentTimeMillis();attempts.entrySet().removeIf(x->now-x.getValue()[0]>60000);if(attempts.size()>10000)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again later");long[] a=attempts.computeIfAbsent(key,k->new long[]{now,0});if(++a[1]>12)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again in one minute");}
+ private void limit(String key){limit(key,12);}
+ private synchronized void limit(String key,int budget){long now=System.currentTimeMillis();attempts.entrySet().removeIf(x->now-x.getValue()[0]>60000);if(attempts.size()>10000)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again later");long[] a=attempts.computeIfAbsent(key,k->new long[]{now,0});if(++a[1]>budget)throw fail(HttpStatus.TOO_MANY_REQUESTS,"Try again in one minute");}
  @org.springframework.beans.factory.annotation.Autowired
  org.springframework.mail.javamail.JavaMailSender mail;
  @Value("${codevia.origin:http://localhost:3001}") String origin;
  @Value("${codevia.sender:accounts@codevia.local}") String sender;
  record Reset(String token,String password){}
+ @GetMapping("/features")
+ Map<String,Object> features(){return Map.of("emailRecovery",!localMailPlaceholder());}
  @PostMapping("/forgot") Map<String,Object> forgot(@RequestBody Sign data,HttpServletRequest req){
   mutation(req);limit("forgot:"+req.getRemoteAddr());
   String email=email(data.email);
@@ -307,8 +310,9 @@ class SimpleController {
  }
  @PostMapping("/signup")
  Map<String,Object> signup(@RequestBody Sign data,HttpServletRequest req,HttpServletResponse res){
-  mutation(req);limit("signup:"+req.getRemoteAddr());
+  mutation(req);limit("signup:"+req.getRemoteAddr(),120);
   String address=email(data.email),name=str(data.name,100);
+  limit("signup-email:"+hash(address));
   validatePassword(data.password);
   String encoded=bcrypt.encode(data.password);
   String value=tx.execute(s->{
@@ -325,7 +329,7 @@ class SimpleController {
  @PostMapping("/login")
  Map<String,Object> login(@RequestBody Sign data,HttpServletRequest req,HttpServletResponse res){
   mutation(req);String address=email(data.email);
-  limit("login:"+hash(address));limit("login-ip:"+req.getRemoteAddr());
+  limit("login:"+hash(address));limit("login-ip:"+req.getRemoteAddr(),180);
   var invalid=fail(HttpStatus.UNAUTHORIZED,"Incorrect email or password.");
   if(data.password==null||data.password.getBytes(StandardCharsets.UTF_8).length>72)throw invalid;
   var hashes=db.queryForList("select password_hash from app_v2.accounts where email=?",String.class,address);
@@ -338,6 +342,26 @@ class SimpleController {
    return newSession(ids.getFirst(),"LOGIN");
   });
   cookie(res,value,604800);
+  return Map.of("ok",true);
+ }
+ record PasswordChange(String currentPassword,String newPassword){}
+ @PostMapping("/account/password")
+ Map<String,Object> changePassword(@RequestBody PasswordChange change,HttpServletRequest req,HttpServletResponse res){
+  mutation(req);User u=user(req);limit("change:"+u.id);
+  validatePassword(change.newPassword);
+  String old=db.queryForObject("select password_hash from app_v2.accounts where id=?",String.class,u.id);
+  if(change.currentPassword==null||change.currentPassword.getBytes(StandardCharsets.UTF_8).length>72||!bcrypt.matches(change.currentPassword,old))
+   throw fail(HttpStatus.BAD_REQUEST,"Check your current password.");
+  if(change.currentPassword.equals(change.newPassword))throw fail(HttpStatus.BAD_REQUEST,"Choose a different password.");
+  String encoded=bcrypt.encode(change.newPassword);
+  tx.executeWithoutResult(s->{
+   if(db.update("update app_v2.accounts set password_hash=?,password_changed_at=clock_timestamp() where id=? and password_hash=?",encoded,u.id,old)!=1)
+    throw fail(HttpStatus.CONFLICT,"Your password has changed. Please sign in again.");
+   db.update("delete from app_v2.recovery where account_id=?",u.id);
+   db.update("delete from app_v2.sessions where account_id=?",u.id);
+   event(u.id,"PASSWORD_RESET");
+  });
+  cookie(res,"",0);
   return Map.of("ok",true);
  }
  @PostMapping("/logout")
@@ -368,6 +392,12 @@ class SimpleController {
     (select count(*) from app_v2.applications where account_id=?) applications
    from solved_dates
    """,u.id,u.id));
+  result.put("activity",db.queryForList("""
+   with days as (select (now() at time zone 'Asia/Kolkata')::date - generate_series(0,6) as day)
+   select days.day::text as day,count(p.problem_id) as problems from days
+   left join app_v2.practice_days p on p.account_id=? and p.practice_date=days.day
+   group by days.day order by days.day
+   """,u.id));
   result.put("recent",db.queryForList("""
    select p.id,p.title,d.language from app_v2.drafts d join app_v2.problems p on p.id=d.problem_id
    where d.account_id=? and p.status='Published'
@@ -377,7 +407,24 @@ class SimpleController {
  }
  @GetMapping("/problems") List<Map<String,Object>> problems(HttpServletRequest req){User u=student(req);return db.queryForList("select p.id,p.title,p.difficulty,p.topic,exists(select 1 from app_v2.submissions s where s.problem_id=p.id and s.account_id=? and verdict='Accepted') solved from app_v2.problems p where p.status='Published' order by p.created_at,p.title",u.id);}
  @GetMapping("/problems/{id}") Map<String,Object> problem(@PathVariable UUID id,HttpServletRequest req){User u=student(req);var rows=db.queryForList("select id,title,difficulty,topic,statement,input_format,output_format,constraints_text,hints from app_v2.problems where id=? and status='Published'",id);if(rows.isEmpty())throw fail(HttpStatus.NOT_FOUND,"Problem not found");var p=new LinkedHashMap<>(rows.getFirst());p.put("examples",db.queryForList("select stdin,expected from app_v2.test_cases where problem_id=? and not hidden order by id",id));var draft=db.queryForList("select source from app_v2.drafts where account_id=? and problem_id=? and language='javascript'",u.id,id);p.put("draft",draft.isEmpty()?"":draft.getFirst().get("source"));p.put("drafts",db.queryForList("select language,source from app_v2.drafts where account_id=? and problem_id=?",u.id,id));p.put("editorial",Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from app_v2.submissions where account_id=? and problem_id=? and verdict='Accepted')",Boolean.class,u.id,id))?db.queryForObject("select editorial from app_v2.problems where id=?",String.class,id):"");p.put("submissions",db.queryForList("select id,verdict,passed,total,created_at,language from app_v2.submissions where account_id=? and problem_id=? order by created_at desc limit 30",u.id,id));return p;}
- @PostMapping("/draft") Map<String,Object> draft(@RequestBody Code c,HttpServletRequest req){mutation(req);User u=student(req);published(c.problemId);String language=language(c.language);if(c.source==null||c.source.length()>50000)throw fail(HttpStatus.BAD_REQUEST,"Invalid code");db.update("insert into app_v2.drafts(account_id,problem_id,source,language) values (?,?,?,?) on conflict(account_id,problem_id,language) do update set source=excluded.source,updated_at=now()",u.id,c.problemId,c.source,language);return Map.of("ok",true);}
+ @PostMapping("/draft")
+ Map<String,Object> draft(@RequestBody Code c,HttpServletRequest req){
+  mutation(req);User u=student(req);published(c.problemId);String lang=language(c.language);
+  if(c.source==null||c.source.length()>50000||c.source.indexOf(0)>=0)throw fail(HttpStatus.BAD_REQUEST,"Invalid code");
+  tx.executeWithoutResult(s->saveDraft(u.id,c,lang));
+  return Map.of("ok",true);
+ }
+ private void saveDraft(UUID student,Code c,String lang){
+  int changed=db.update("""
+   insert into app_v2.drafts as d(account_id,problem_id,source,language) values (?,?,?,?)
+   on conflict(account_id,problem_id,language) do update set source=excluded.source,updated_at=now()
+   where d.source is distinct from excluded.source
+   """,student,c.problemId,c.source,lang);
+  if(changed>0&&!c.source.isBlank())db.update("""
+    insert into app_v2.practice_days(account_id,practice_date,problem_id)
+    values (?,(now() at time zone 'Asia/Kolkata')::date,?) on conflict do nothing
+    """,student,c.problemId);
+ }
  private String language(String lang){String l=lang==null?"javascript":lang;if(!Set.of("javascript","java","python","cpp").contains(l))throw fail(HttpStatus.BAD_REQUEST,"Unsupported language");return l;}
  private void published(UUID id){if(id==null||!Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from app_v2.problems where id=? and status='Published')",Boolean.class,id)))throw fail(HttpStatus.NOT_FOUND,"Problem unavailable");}
  private JsonNode execute(String code,String input,String expected){try{var payload=new HashMap<String,Object>();payload.put("language_id",63);payload.put("source_code",code);payload.put("stdin",input);payload.put("enable_network",false);payload.put("cpu_time_limit",2);if(expected!=null)payload.put("expected_output",expected);var r=http.send(HttpRequest.newBuilder(URI.create(runner+"/submissions?wait=true")).timeout(Duration.ofSeconds(7)).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build(),HttpResponse.BodyHandlers.ofString());if(r.statusCode()!=200)throw new IllegalStateException();return json.readTree(r.body());}catch(Exception e){throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Code runner unavailable");}}
@@ -385,7 +432,11 @@ class SimpleController {
  @Value("${ratvion.simple.native:}") String nativeUrl;
  @GetMapping("/languages") Map<String,Object> languages(HttpServletRequest req){
   student(req);
-  var enabled=new ArrayList<>(List.of("javascript"));
+  List<String> enabled=new ArrayList<>();
+  if(!runner.isBlank())try{
+   var check=http.send(HttpRequest.newBuilder(URI.create(runner+"/health")).timeout(Duration.ofSeconds(3)).GET().build(),HttpResponse.BodyHandlers.discarding());
+   if(check.statusCode()==200)enabled.add("javascript");
+  }catch(InterruptedException e){Thread.currentThread().interrupt();}catch(Exception ignored){}
   if(!nativeUrl.isBlank())try{
    var response=http.send(HttpRequest.newBuilder(URI.create(nativeUrl+"/health")).timeout(Duration.ofSeconds(3)).GET().build(),HttpResponse.BodyHandlers.ofString());
    if(response.statusCode()==200)json.readTree(response.body()).path("languages").forEach(node->enabled.add(node.asText()));
@@ -428,6 +479,8 @@ class SimpleController {
   String lang=language(c.language);
   if(c.source==null||c.source.isBlank()||c.source.length()>50000||c.source.indexOf(0)>=0)throw fail(HttpStatus.BAD_REQUEST,"Invalid source");
   if(c.input!=null&&c.input.length()>20000)throw fail(HttpStatus.BAD_REQUEST,"Input too large");
+  if(lang.equals("javascript")?runner.isBlank():nativeUrl.isBlank())
+   throw fail(HttpStatus.SERVICE_UNAVAILABLE,"Server judging is unavailable. You can still save your work.");
   limit("run:"+u.id);
   if(!judging.tryAcquire())throw fail(HttpStatus.TOO_MANY_REQUESTS,"Runner busy");
   try{
@@ -454,7 +507,7 @@ class SimpleController {
    int score=passed;
    tx.executeWithoutResult(transaction->{
     db.update("insert into app_v2.submissions(account_id,problem_id,source,verdict,passed,total,language) values (?,?,?,?,?,?,?)",u.id,c.problemId,c.source,v,score,cases.size(),lang);
-    draft(c,req);
+    saveDraft(u.id,c,lang);
    });
    return Map.of("verdict",v,"passed",score,"total",cases.size(),"ms",ms,"error",status==6&&!lang.equals("javascript")?outputs.getFirst().stderr:"");
   }finally{judging.release();}
