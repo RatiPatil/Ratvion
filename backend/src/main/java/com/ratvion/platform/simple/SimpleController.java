@@ -59,7 +59,7 @@ class SimpleController {
   response.setHeader("Cache-Control","no-store");
   String address=invitation.address,key=invitation.key;
   var msg=new org.springframework.mail.SimpleMailMessage();
-  msg.setFrom(sender);msg.setTo(address);msg.setSubject("Activate your Codevia college admin account");
+  msg.setFrom(sender);msg.setTo(address);msg.setSubject("Activate your CodeFledge college admin account");
   msg.setText("Your college admin login is "+address+". Choose a password within 24 hours using this one-time link.\n"+origin+"/#reset="+key+"\nThen sign in at "+origin+"/#login");
   if(!localMailPlaceholder()){
    try{
@@ -193,7 +193,7 @@ class SimpleController {
  @org.springframework.beans.factory.annotation.Autowired
  org.springframework.mail.javamail.JavaMailSender mail;
  @Value("${codevia.origin:http://localhost:3001}") String origin;
- @Value("${codevia.sender:accounts@codevia.local}") String sender;
+ @Value("${codevia.sender:accounts@codefledge.local}") String sender;
  record Reset(String token,String password){}
  @GetMapping("/features")
  Map<String,Object> features(){return Map.of("emailRecovery",!localMailPlaceholder(),"placements",true);}
@@ -210,7 +210,7 @@ class SimpleController {
    String key=HexFormat.of().formatHex(bytes);
    db.update("insert into app_v2.recovery(account_id,digest,expires_at) values (?,?,now()+interval '15 minutes') on conflict(account_id) do update set digest=excluded.digest,expires_at=excluded.expires_at,requested_at=clock_timestamp()",ids.getFirst(),hash(key));
    var msg=new org.springframework.mail.SimpleMailMessage();
-   msg.setFrom(sender);msg.setTo(email);msg.setSubject("Reset your Codevia password");
+   msg.setFrom(sender);msg.setTo(email);msg.setSubject("Reset your CodeFledge password");
    msg.setText("Open this link within 15 minutes to reset your password.\n"+origin+"/#reset="+key+"\nIgnore this email if you did not request it.");
    event(ids.getFirst(),"RESET_REQUEST");
    mail.send(msg);

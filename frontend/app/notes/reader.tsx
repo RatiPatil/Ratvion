@@ -2,6 +2,7 @@
 import {useEffect,useState,useRef} from 'react';
 import {EditorLink,isLanguage,keys,languages,type Language} from '../languages';
 import {Copy} from '../copy';
+import {Logo} from '../brand';
 import courses from './lessons';
 import './reader.css';
 
@@ -43,7 +44,7 @@ export default function Reader(){
   },[index,language]);
   return <div className="reader">
     <header className="readerBar"><div>
-      <a className="cvLogo" href="/"><img src="/icon.svg?v=2" alt="" width="34" height="34"/>Codevia</a>
+      <a href="/"><Logo/></a>
       <span>Notes</span>
       <a className="practiceBack" href="/#coding">Coding practice →</a>
     </div></header>

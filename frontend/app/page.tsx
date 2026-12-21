@@ -2,6 +2,7 @@
 import './placements.css';
 import './study.css';
 import {Copy} from './copy';
+import {Logo, productName} from './brand';
 import {practiceDays} from './activity';
 import {Editors,EditorLink,languages,keys,isLanguage,type Language} from './languages';
 import {useEffect,useState,useRef, type FormEvent} from 'react';
@@ -37,7 +38,6 @@ async function api(path:string,body?:unknown){
 }
 const fields=(e:FormEvent<HTMLFormElement>)=>Object.fromEntries(new FormData(e.currentTarget));
 const names:Record<string,string>=Object.fromEntries(keys.map(key=>[key,languages[key].name]));
-function Logo(){return <span className="cvLogo"><img src="/icon.svg?v=2" alt="" width="36" height="36"/>Codevia</span>}
 function Icon({i=0}:{i?:number}){
  const paths=['M8 6L2 12l6 6m8-12 6 6-6 6M14 3l-4 18','M5 3h14v5c0 12-14 12-14 0ZM5 5H1q0 7 5 7m13-7h4q0 7-5 7M12 17v4m-5 0h10','M4 22a8 8 0 0 1 16 0M12 2a4 4 0 1 0 .01 8A4 4 0 0 0 12 2','M10 2a8 8 0 1 0 .01 16A8 8 0 0 0 10 2M16 16l6 6','M2 2h8v8H2zM14 2h8v8h-8zM2 14h8v8H2zM14 14h8v8h-8z','M8 6V4q0-2 2-2h4q2 0 2 2v2M4 6h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM2 11q10 7 20 0M12 11v1','M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14'];
  return <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[i]}/></svg>
@@ -45,7 +45,7 @@ function Icon({i=0}:{i?:number}){
 function Footer({go}:{go:(page:string)=>void}){
  return <footer className="cvFooter"><Logo/><p>Made for your next move.</p>
  <div>{['Dashboard','Profile','Coding','Placements','Notes'].map((x,i)=><button key={x} onClick={()=>go(x)}>{['Overview','Your profile','Practice library','Placements','Notes'][i]}</button>)}</div>
- <small>© {new Date().getFullYear()} Codevia</small></footer>
+ <small>© {new Date().getFullYear()} {productName}</small></footer>
 }
 function Board({data,open}:{data:R[]|null,open:(s:string)=>void}){
  const [filter,select]=useState('All');
@@ -75,7 +75,7 @@ function Home({open}:{open:(s:string)=>void}){
  const {data,error}=useData('/catalog');
  const matches=(data||[]).filter((p:R)=>(p.title+' '+p.topic+' '+p.difficulty).toLowerCase().includes(q.trim().toLowerCase()));
  function search(value:string){setQ(value);setShow(true)}
- return <div className="landing"><header><Logo/><div className="homeLinks"><button onClick={()=>document.getElementById("board")?.scrollIntoView()}>Coding practice</button><button onClick={()=>location.assign('/notes')}>Notes</button><button onClick={()=>open('login')}>Dashboard</button><button onClick={()=>open('login')}>My profile</button></div><button onClick={()=>open('login')}>Log in</button><button className="primary" onClick={()=>open('signup')}>Get started　→</button></header>
+ return <div className="landing"><header><Logo/><div className="homeLinks"><button onClick={()=>document.getElementById("board")?.scrollIntoView()}>Coding practice</button><button onClick={()=>location.assign('/notes')}>Notes</button><button onClick={()=>open('login')}>Dashboard</button><button onClick={()=>open('login')}>My profile</button></div><button onClick={()=>open('login')}>Log in</button><button className="primary" onClick={()=>open('signup')}>Get started<span className="startArrow" aria-hidden="true">　→</span></button></header>
  <main className="hero"><section><small className="eyebrow">For every college. For you.</small>
  <h1>Find your next<br/><em>big move.</em><span aria-hidden="true">✳</span></h1>
  <p>Build your profile. Practise coding.<br/>Track your progress in one place.</p>
@@ -362,13 +362,13 @@ export default function App(){
  if(loading)return <main className="center"><Logo/></main>;
  if(!me&&mode==='home')return <Home open={open}/>;
  if(!me)return <main className="auth entry"><div className="entryStory"><button className="brand-button" aria-label="Home" onClick={()=>open('home')}><Logo/></button>
- <div className="entryPitch"><small className="eyebrow">Codevia · Student workspace</small>
+ <div className="entryPitch"><small className="eyebrow">{productName} · Student workspace</small>
  <h2>{forgot||reset?'Get back to':signup?'Start building':'Pick up where'}<br/><em>{forgot||reset?'your workspace.':signup?'your skills.':'you left off.'}</em></h2>
  <p>{forgot||reset?'Use your registered email to recover your account.':'Study a topic, practise coding and follow your weekly progress.'}</p>
  <span aria-hidden="true">✳</span></div></div>
  <section key={mode} className="auth-card accountForm">
  <h1>{signup?'Create an account':forgot?'Forgot password?':reset?'Set a new password':'Sign in'}</h1>
- <p className="authHint">{signup?'Use an email you can access.':forgot?(features?.emailRecovery===false?'Account recovery':'Enter your registered email to get a reset link.'):reset?'Changing your password signs you out on all devices.':'Welcome back to Codevia.'}</p>
+ <p className="authHint">{signup?'Use an email you can access.':forgot?(features?.emailRecovery===false?'Account recovery':'Enter your registered email to get a reset link.'):reset?'Changing your password signs you out on all devices.':`Welcome back to ${productName}.`}</p>
  {forgot&&features?.emailRecovery===false?<p className="profileNotice">Email recovery is unavailable. If you’re signed in on another device, open Profile → Change password. Otherwise contact your college administrator for help.</p>:<form onSubmit={auth} aria-busy={busy}>
  {signup&&<Field label="Full name" name="name" placeholder="Your full name" autoComplete="name" required maxLength={100}/>}
  {!reset&&<Field label="Email" name="email" type="email" placeholder="you@example.com" autoComplete="email" maxLength={254} required/>}
@@ -379,7 +379,7 @@ export default function App(){
  {reset&&<button type="button" className="text-button" disabled={busy} onClick={()=>open('forgot')}>Request a new link</button>}
  {error&&<ErrorText error={error}/>}{notice&&<p role="status">{notice}</p>}
  <button disabled={busy} className="primary">{busy?'Please wait…':signup?'Create account':forgot?notice?'Send another link':'Send reset link':reset?'Reset password':'Sign in'}</button></form>}
- <p>{mode==='login'?'New to Codevia? ':signup?'Already registered? ':''}<button disabled={busy} className="text-button" onClick={()=>open(mode==='login'?'signup':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></section></main>;
+ <p>{mode==='login'?`New to ${productName}? `:signup?'Already registered? ':''}<button disabled={busy} className="text-button" onClick={()=>open(mode==='login'?'signup':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></section></main>;
  if(me.role==='STUDENT'&&['Pending','Rejected'].includes(me.membership?.status))return <Membership me={me} setMe={setMe} logout={logout}/>;
  if(me.role==='STUDENT'&&!me.onboarding_complete)return <main className="auth"><Logo/><section className="auth-card onboarding studentCard"><ProfileForm me={me} onSaved={r=>{setMe(r);setPage('Profile')}} onboarding/><button className="text-button" onClick={logout}>Sign out</button></section></main>;
  const admin=me.role!=='STUDENT';

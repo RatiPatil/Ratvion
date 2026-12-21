@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
- <title>Codevia</title>
- <defs>
-  <linearGradient id="indigo" x1="8" y1="6" x2="56" y2="61" gradientUnits="userSpaceOnUse"><stop stop-color="#8271ff"/><stop offset=".54" stop-color="#5549e9"/><stop offset="1" stop-color="#3425a9"/></linearGradient>
-  <linearGradient id="fold" x1="17" y1="24" x2="36" y2="51" gradientUnits="userSpaceOnUse"><stop stop-color="#89f5e4"/><stop offset="1" stop-color="#4cd4ff"/></linearGradient>
- </defs>
- <rect x="1" y="1" width="62" height="62" rx="18" fill="url(#indigo)"/>
- <path d="M11 34q-2-2 0-4L26 15l6 6-11 11 11 11-6 6z" fill="white"/>
- <path d="m25 36 6-6 6 6 11-17h8L40 47q-2 4-5 0z" fill="url(#fold)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 1160" fill="none">
+  <title>CodeFledge</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #wing { fill: #A399FF }
+      #fold { fill: #7268F9 }
+    }
+  </style>
+  <path id="wing" fill="#5246E5" d="M32 151C11 110 46 78 83 94L471 281Q539 314 596 381L747 554L563 757L327 693L572 535Q616 504 568 473L321 323Q297 310 297 338V376Q297 391 310 399L488 505L294 627Z"/>
+  <path id="fold" fill="#362BA9" d="M461 999L557 752L741 549L874 377Q887 359 914 357L1136 331L974 449L857 746Q850 766 830 778Z"/>
+  <path fill="#06BEB0" d="M557 752L461 999L285 1065C262 1073 251 1052 270 1033Z"/>
 </svg>

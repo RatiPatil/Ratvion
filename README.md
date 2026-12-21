@@ -1,5 +1,6 @@
-# RATVION
-Campus talent intelligence · Code. Compete. Conquer.
+# CodeFledge
+
+[CodeFledge](https://ratvion.vercel.app) brings programming notes, coding practice and campus placements into one student workspace.
 
 ## Foundation release (development only)
 Java 21 / Spring Boot, PostgreSQL / Flyway, Keycloak OIDC, Next.js / TypeScript. Separate role entry routes and server-verified role claims. Initial college, membership, student, company, recruitment drive and application workflows.
@@ -12,7 +13,7 @@ In Keycloak at http://localhost:8080/admin, log in with the bootstrap admin, sel
 ## Status
 This is a first source implementation, not a production-ready release. No real data. Remaining work: database runtime/migration role separation and forced RLS, department/faculty/recruiter scope, academic UI, student editing UI, placement stages and offers, assessments, Judge0, AI, billing, protected storage, support tickets, operational monitoring, accessibility and end-to-end verification. Unimplemented screens explicitly show only available features.
 
-### Codevia coding practice
+### CodeFledge coding practice
 
 Open [Notes](https://ratvion.vercel.app/notes) or visit /notes locally. Java, Python, JavaScript, C++ and C each have 14 lessons. Copy an example, open the matching Programiz link and paste it there. No sign-in is required for Notes. Use /notes#python/loops to share a lesson.
 
@@ -20,7 +21,7 @@ Signed-in students can browse problems, copy sample inputs, review previous draf
 
 Run npm run check:lessons in frontend with Node 22.6+ or 24, Java 21, Python 3, GCC and G++ to check the example outputs.
 
-## RATVION Simple
+## CodeFledge local demo
 The current local application has five student modules: Dashboard, Coding, Notes, Placements and Profile. Sign up, complete onboarding, then sign in normally. A single Super Admin can manage students, problems, drives and application statuses. Run `powershell -ExecutionPolicy Bypass -File infra/start-demo.ps1` on Windows. The script generates the admin password in the ignored local `.env.demo` (email `admin@ratvion.local`). The new app uses an independent `app_v2` database schema and does not delete older records. Existing legacy services and APIs are not enabled in Simple mode. The localhost configuration is for development, not public deployment.
 
 ### Quick Windows startup

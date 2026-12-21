@@ -1,4 +1,4 @@
-# Codevia local execution
+# CodeFledge local execution
 
 Use Docker Desktop with Linux containers. From Windows CMD in the repository after updating main, run the following once to build the new service.
 
@@ -42,6 +42,6 @@ docker compose --env-file .env.demo -p ratvion-demo -f compose.demo.yaml ps -a
 docker compose --env-file .env.demo -p ratvion-demo -f compose.demo.yaml logs --tail 50 judge runner
 ```
 
-The judge checks all three toolchains before serving requests. Look for `Codevia compilers ready`. If a build was interrupted, rerun the startup script. If the runner was busy, wait until it finishes and retry. Keep the database volume intact.
+The judge checks all three toolchains before serving requests. Look for `CodeFledge compilers ready`. If a build was interrupted, rerun the startup script. If the runner was busy, wait until it finishes and retry. Keep the database volume intact.
 
 This setup is for trusted local practice. The worker uses a restricted filesystem, unprivileged child processes, syscall filters and resource limits. It shares the Docker host kernel. Keep it off public networks. Public submissions require separate hardened infrastructure and security review.
