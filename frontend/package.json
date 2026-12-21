@@ -7,21 +7,15 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "prebuild": "node scripts/prepare-editor.mjs",
-    "predev": "node scripts/prepare-editor.mjs"
+    "check:lessons": "node --experimental-strip-types scripts/check-lessons.mjs"
   },
   "dependencies": {
-    "@monaco-editor/react": "4.7.0",
     "keycloak-js": "26.2.2",
-    "monaco-editor": "0.52.2",
     "next": "15.5.9",
     "react": "19.1.4",
     "react-dom": "19.1.4",
     "@fontsource-variable/dm-sans": "5.3.0",
-    "@fontsource-variable/manrope": "5.3.0",
-    "quickjs-emscripten-core": "0.31.0",
-    "@jitl/quickjs-wasmfile-release-sync": "0.31.0",
-    "@jitl/quickjs-ffi-types": "0.31.0"
+    "@fontsource-variable/manrope": "5.3.0"
   },
   "devDependencies": {
     "@types/node": "22.15.30",

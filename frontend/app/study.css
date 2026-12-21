@@ -1,0 +1,44 @@
+.editorLinks{display:flex;flex-wrap:wrap;gap:9px}
+.editorLink,.editorLinks .editorLink{display:inline-flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;border-radius:10px;color:white;background:#554ed6;padding:13px 18px;font-size:15px;font-weight:650}
+.editorLinks .editorLink{background:white;border:1px solid #dfdef5;color:#443ec0;padding:10px 14px}
+.editorLink:hover,.editorLinks .editorLink:hover{color:white;background:#423abb}
+.studyLaunch,.problemReader .panel{background:white;border:1px solid #e2e4ef;border-radius:17px;padding:clamp(17px,2.1vw,29px);min-width:0}
+.studyLaunch{display:flex;align-items:center;gap:15px;justify-content:space-between;flex-wrap:wrap;background:#f0efff;margin-bottom:22px}
+.studyLaunch a:not(.editorLink),.studyLaunch p{color:#5047ac;font-size:14px;display:block;margin-top:6px}
+.problemReader{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,30%);gap:22px;align-items:start;max-width:1160px;margin:auto}
+.problemReader .panel{font-size:16px;overflow-wrap:anywhere}
+.problemReader .launchBox{display:grid;gap:14px;position:sticky;top:12px}
+.problemReader :is(h2,h3){margin:23px 0 8px}
+.problemReader h1{font-size:clamp(24px,3vw,34px);margin:18px 0 10px}
+.problemReader p{line-height:1.65;color:#525c74;white-space:pre-wrap}
+.problemReader small{color:#606881;font-size:14px;line-height:1.5}
+.problemReader select{width:100%;margin-top:8px;min-width:0;font-size:16px}
+.problemReader .sample{background:#f4f6fa;border-radius:12px;padding:16px;margin:12px 0}
+.sample>div,.studyHistory{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.problemReader pre{padding:10px 0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.problemReader .copySnippet{border:1px solid #d4d9e9;border-radius:8px;padding:7px 10px;color:#443ec0;background:white;font-size:14px}
+.problemReader details,.studyHistory{padding:14px 0;border-top:1px solid #e4e6f0}
+.problemReader summary{cursor:pointer;color:#4542bc;margin-bottom:8px;font-weight:650}
+.problemReader .launchBox a:last-child{color:#4841be;font-weight:600}
+.studyMobile{display:none}
+.overview aside button:first-of-type:not([aria-current]){color:inherit;background:transparent}
+.overview aside button[aria-current]{color:#514acc;background:#efeffe}
+@media(max-width:840px){
+ .problemReader{grid-template-columns:minmax(0,1fr)}
+ .problemReader .launchBox{position:static}
+ .studyMobile{display:inline-flex;margin-top:16px}
+ .sheetNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .studyLaunch .editorLinks{gap:6px}
+ .studyLaunch .editorLink{padding:9px 10px;font-size:14px}
+}
+@media(max-width:580px){
+ .shell-new:not(.adminShell) .top nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+ .shell-new:not(.adminShell) .top nav button{font-size:clamp(11px,2.9vw,14px);white-space:normal;overflow-wrap:anywhere}
+ .landing .homeLinks{display:none}
+ .studyLaunch .editorLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .studyLaunch .editorLink{justify-content:space-between}
+}
+@media(max-width:420px){
+ .shell-new:not(.adminShell) .top nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .shell-new:not(.adminShell) .top nav button{font-size:13px;padding-block:7px}
+}
