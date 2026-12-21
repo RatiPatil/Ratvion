@@ -1,4 +1,4 @@
-"""Local Codevia worker. No database credentials, expected answers or Docker socket."""
+"""Local CodeFledge worker. No database credentials, expected answers or Docker socket."""
 import errno
 import json
 import os
@@ -150,5 +150,5 @@ if __name__=="__main__":
         check=evaluate(language,source,["20 22\n"])["results"][0]
         if check["status"]!=3 or check["stdout"].strip()!="42":
             raise RuntimeError(f"{language} startup test failed: {check}")
-    print("Codevia compilers ready",flush=True)
+    print("CodeFledge compilers ready",flush=True)
     HTTPServer(("0.0.0.0",2359),Handler).serve_forever()

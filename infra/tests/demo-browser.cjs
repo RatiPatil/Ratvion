@@ -6,6 +6,17 @@ const {execFileSync}=require('node:child_process');
  try{
  const p=await browser.newPage({viewport:{width:1440,height:900}});
  p.on('pageerror',e=>console.error('Browser error',e));
+ async function checkBrand(page,selector) {
+  const logo=page.locator(selector+' .cvLogo');
+  await logo.waitFor({state:'visible'});
+  await logo.locator('img').evaluate(img=>img.decode());
+  const ok=await logo.evaluate(el=>{
+   const bounds=el.getBoundingClientRect();
+   return el.textContent==='CodeFledge' && bounds.left>=0 && bounds.right<=innerWidth
+    && el.querySelector('img').naturalWidth>0 && el.querySelector('.cvWord').offsetWidth>0;
+  });
+  if(!ok || !(await page.title()).includes('CodeFledge'))throw Error('Check CodeFledge branding on '+selector);
+ }
  async function narrow(screen){
   await p.setViewportSize({width:375,height:812});
   await p.waitForTimeout(400);
@@ -19,6 +30,11 @@ const {execFileSync}=require('node:child_process');
    if(!getComputedStyle(document.querySelector(selector)).fontFamily.includes(family) || !(await document.fonts.load('16px "'+family+'"')).length)throw Error('Missing font '+family);
   }
  });
+ await checkBrand(p,'.landing header');
+ await checkBrand(p,'.cvFooter');
+ await p.setViewportSize({width:320,height:700});
+ await checkBrand(p,'.landing header');
+ if(await p.locator('.landing header').evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error('Small phone branding overflow');
  await narrow('Home');
  await p.locator('.categoryStrip button').filter({hasText:'Arrays'}).click();
  await p.locator('.boardGrid').getByText('Signal balance').waitFor();
@@ -26,6 +42,7 @@ const {execFileSync}=require('node:child_process');
  await p.locator('.boardTabs').getByText('Hard',{exact:true}).click();
  await p.locator('.boardGrid').getByText('Shortest study sprint').waitFor();
  await p.locator('header').getByRole('button',{name:'Get started'}).click();
+ await checkBrand(p,'.entryStory');
  await p.getByLabel('Full name').fill('Browser Student');
  const email='browser-'+Date.now()+'@example.test';
  await p.getByLabel('Email',{exact:true}).fill(email);
@@ -82,7 +99,7 @@ const {execFileSync}=require('node:child_process');
  await p.reload();
  await p.getByText('Learning Java and SQL',{exact:true}).waitFor();
  await p.getByText('Test College',{exact:true}).waitFor();
- if(!await p.locator('.top .cvLogo img').evaluate(img=>img.complete&&img.naturalWidth>0))throw Error('Logo unavailable');
+ await checkBrand(p,'.top');
  await narrow('Profile');
  await p.getByRole('button',{name:'Dashboard',exact:true}).click();
  await p.getByText('Learn arrays',{exact:true}).waitFor();
@@ -100,6 +117,7 @@ const {execFileSync}=require('node:child_process');
  console.log('PASS placement details and application tracking');
  await nav.getByRole('button',{name:'Notes',exact:true}).click();
  await p.getByRole('heading',{name:'Your first program'}).waitFor();
+ await checkBrand(p,'.readerBar');
  const paths={java:'java-programming',python:'python-programming',javascript:'javascript',cpp:'cpp-programming',c:'c-programming'};
  const languageLabels={java:'Java',python:'Python',javascript:'JavaScript',cpp:'C++',c:'C'};
  async function checkEditor(key){
@@ -190,10 +208,15 @@ const {execFileSync}=require('node:child_process');
    await submit.click();
   }else if(status!==200)throw Error('Unexpected login status '+status);
   await page.getByRole('heading',{name:'Student requests'}).waitFor();
+  await checkBrand(page,'.adminShell .top');
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Admin overflow');
   return page;
  }
  const owner=await signIn('admin@ratvion.local',process.env.SIMPLE_ADMIN_PASSWORD);
+ await owner.setViewportSize({width:1366,height:768});
+ await checkBrand(owner,'.adminShell .top');
+ if(await owner.locator('.top-inner').evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error('Admin branding overflow');
+ await owner.setViewportSize({width:390,height:844});
  await owner.getByRole('button',{name:'Register college',exact:true}).click();
  await owner.getByLabel('College name').fill('West Campus');
  await owner.getByLabel('College code').fill('WEST');

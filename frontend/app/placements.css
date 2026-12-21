@@ -35,6 +35,8 @@
 .shell-new.adminShell .top{position:static;border-right:1px solid #e2e6f1;height:100%;background:#17213d}
 .shell-new.adminShell .top-inner{height:100%;padding:28px 16px;flex-direction:column;align-items:stretch;gap:35px;overflow:auto}
 .adminShell .brand .cvLogo,.adminShell .account .text-button{color:white}
+.adminShell .cvWord b{color:#bdb8ff}
+.adminShell .cvLogo img{filter:brightness(1.85) saturate(.8)}
 .shell-new.adminShell .top nav{flex-direction:column;gap:6px}
 .adminShell nav small{padding:12px;color:#acbada}
 .shell-new.adminShell .top nav button{display:flex;align-items:center;gap:14px;padding:14px;text-align:left;color:#c9d3eb;border:0;border-radius:10px;font-size:15px}

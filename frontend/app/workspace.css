@@ -1,7 +1,22 @@
-/* Codevia identity */
-.cvLogo,.cvFooter .cvLogo{display:inline-flex;align-items:center;gap:9px;font:800 22px/1 "Manrope Variable",sans-serif;letter-spacing:-.055em;vertical-align:middle}
+/* Shared identity on the home page, Notes and account screens */
+.cvLogo {
+  display:inline-flex;
+  align-items:center;
+  vertical-align:middle;
+  gap:.3em;
+  white-space:nowrap;
+  font:800 23px/1.2 "Manrope Variable",sans-serif;
+  letter-spacing:-.055em;
+  color:#19213c;
+}
+.cvLogo img{display:block;flex:none;width:1.72em;height:1.72em;color-scheme:only light}
+.cvWord b{font-weight:inherit;color:#5044d9}
 .cvFooter .cvLogo{font-size:18px}
-.cvLogo img{display:block;flex:none}
+@media(max-width:780px){.cvLogo{font-size:19px}}
+@media(max-width:395px){
+ .landing header .startArrow{display:none}
+ .landing header .cvLogo{font-size:clamp(16px,5vw,19px)}
+}
 .profileView{min-width:0;display:grid;gap:20px}
 .profileView h1{font-size:29px;letter-spacing:-.05em}
 .identity{position:relative;isolation:isolate;overflow:hidden;border-radius:20px;padding:30px;display:flex;align-items:center;gap:20px;background:linear-gradient(105deg,#eeedff,#f3f3ff 70%,#e7f6f6);border:1px solid #e5e5f9}
@@ -57,7 +72,6 @@
  .section3 dl{grid-template-columns:repeat(2,minmax(0,1fr))}
  .section3 dl>div:last-child{grid-row:auto;grid-column:auto}
  .profileBlock button{padding:10px 14px}
- .cvLogo{font-size:19px;gap:6px}
  .landing header{gap:4px}
  .landing header .primary{padding:11px 9px}
  .landing header button:not(.primary){font-size:13px}
@@ -71,7 +85,6 @@
  .coding-main .table-wrap :is(th,td):last-child{width:79px}
  .coding-main .problem-link{text-align:left}
 }
-@media(max-width:355px){.landing header .cvLogo{font-size:0;gap:0}}
 
 /* Campus administration */
 .joinStatus,.joinCollege,.enroll,.admission,.registry{display:grid;gap:18px;min-width:0}
