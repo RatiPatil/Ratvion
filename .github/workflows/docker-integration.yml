@@ -68,7 +68,9 @@ jobs:
           for route in admin college placement department faculty problems company recruiter student support; do
             curl -fsS --max-time 10 "http://localhost:3000/$route" >/dev/null
           done
-          curl -fsS --max-time 10 http://localhost:3000/monaco/vs/loader.js >/dev/null
+          curl -fsS --max-time 10 http://localhost:3000/notes -o "$RUNNER_TEMP/notes.html"
+          grep -Fq 'Your first program' "$RUNNER_TEMP/notes.html"
+          grep -Fq 'https://www.programiz.com/java-programming/online-compiler/' "$RUNNER_TEMP/notes.html"
           status=$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8081/api/me)
           test "$status" = 401
       - name: Verify migration results and runtime database role
